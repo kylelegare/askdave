@@ -134,7 +134,7 @@ describe("an older app, and Slack's side", () => {
     if (weekend) return expect(data.status).toBe("scheduled");
     dm = await live.until(() => live.slack.find((s) => s.method === "chat.postMessage" && s.body["channel"] === "U0LINDA"));
     expect(text(dm.body)).toContain("Which one is right?");
-    expect(text(dm.body)).toContain("Sent by Kyle Legare");
+    expect(text(dm.body)).toContain("Sent by @U0KYLE");
   });
 
   test.skipIf(weekend)("the Reply button opens a box straight away, and her answer is saved once", async () => {
@@ -184,8 +184,21 @@ describe("stopping", () => {
   test("signing out everywhere kills tokens that are still in date", async () => {
     await live.action({ type: "block_actions", user: { id: "U0KYLE" }, actions: [{ action_id: "me_sign_out", value: "x" }] });
     expect(await live.oldTool(kyle, "check_answer", party)).toMatchObject({ error: true, data: expect.stringContaining("signed out") });
-    kyle = (await live.signIn("U0KYLE")).token!;
+    const again = await live.signIn("U0KYLE");
+    kyle = again.token!;
     expect((await live.oldTool(kyle, "check_answer", party)).error).toBe(false);
+  });
+  test("a login that's been signed out can't be refreshed either", async () => {
+    const sam = await live.signIn("U0SAM");
+    const refresh = async (token: string) => live.fetch("/oauth/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: token, client_id: sam.clientId }).toString() });
+    const fresh = await refresh(sam.refresh!);
+    expect(fresh.status).toBe(200);
+    const { refresh_token } = (await fresh.json()) as { refresh_token: string };
+    expect(refresh_token).not.toBe(sam.refresh);
+    await live.action({ type: "block_actions", user: { id: "U0SAM" }, actions: [{ action_id: "me_sign_out", value: "x" }] });
+    const dead = await refresh(refresh_token);
+    expect(dead.status).toBe(400);
+    expect(await dead.json()).toMatchObject({ error: "invalid_grant" });
   });
   test("uninstalling stops everything, and delete deletes everything", async () => {
     await live.event({ type: "app_uninstalled" });
@@ -193,6 +206,8 @@ describe("stopping", () => {
     expect((await live.signIn("U0KYLE")).location).toContain("not-installed");
     expect(await (await live.operator("delete-everything")).json()).toMatchObject({ status: "new" });
     expect(await (await live.operator("status")).json()).toMatchObject({ people: 0, questions: {}, waiting_to_send: 0 });
+    const kv = await live.mf.getKVNamespace("OAUTH_KV");
+    expect((await kv.list({ prefix: "grant:" })).keys).toEqual([]);
   });
 });
 

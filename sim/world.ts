@@ -22,6 +22,7 @@ export function readable(value: Json): string {
   if (Array.isArray(value)) return value.map(readable).filter(Boolean).join("\n");
   if (value && typeof value === "object") {
     if (value["type"] === "rich_text_section" || value["type"] === "rich_text_quote") return (value["elements"] as Json[]).map(readable).join("");
+    if (value["type"] === "user") return `@${value["user_id"]}`;
     if (value["type"] === "actions") return (value["elements"] as Json[]).map((e) => `[${readable((e as { text: Json }).text)}]`).join(" ");
     if (typeof value["text"] === "string") return value["text"];
     return [value["text"], value["elements"], value["blocks"], value["label"]].filter((v) => v !== undefined).map((v) => readable(v!)).filter(Boolean).join("\n");
@@ -42,7 +43,10 @@ export class World {
   onQuestion: ((person: string, dm: Dm) => void) | undefined;
   private serial = 0;
 
-  constructor(private readonly team = TEAM) {
+  private readonly team: string;
+
+  constructor(team = TEAM) {
+    this.team = team;
     this.company = new Company(this.db, () => this.now, () => `${this.team.toLowerCase()}${String(++this.serial).padStart(5, "0")}`);
     this.company.install(team, "Pretty Good Ladders");
     this.company.saveMembers(PEOPLE.map((p) => ({ id: p.slackId, name: p.name, title: p.title, tz: TZ, canBeAsked: true, gone: false })));

@@ -57,7 +57,7 @@ function hasKey(text: string): boolean {
 }
 
 function hasPassword(text: string): boolean {
-  const stated = new RegExp(`\\b${SECRET_NOUN}(?:\\s+(?:for|to|on|of)\\s+(?:\\S+\\s+){1,4}?)?(?:\\s*(?:'s|’s|is|was|:|=)\\s*)+["'“‘\`]?([^\\s"'”’\`]+)`, "gi");
+  const stated = new RegExp(`\\b${SECRET_NOUN}(?:\\s+(?:for|to|on|of)\\s+(?:\\S+\\s+){1,4}?)?(?:\\s*(?:'s|’s|is|was|:|=)\\s*)+(?:(?:now|still|currently|actually|just|again|really|probably|basically|simply|always|also)\\s+)*["'“‘\`]?([^\\s"'”’\`]+)`, "gi");
   for (const match of text.matchAll(stated)) {
     const next = match[1]!.replace(/[.,;!?)]+$/, "");
     if (next && !HARMLESS_NEXT.has(next.toLowerCase())) return true;

@@ -29,13 +29,14 @@ export function messagePage(title: string, text: string, status: number, headers
 /** Every string here may have come from the app that's asking, so all of it is escaped. */
 export function consentPage(app: ConsentDescription, handle: string, headers: Headers): Response {
   const name = escape(app.clientName);
+  const unchecked = app.clientDomain ? "" : `<p>The app chose the name “${name}” itself. Nobody has checked it.</p>`;
   const where = app.redirectIsLoopback
     ? `<p class="warn">This connects an app running on your computer. Only go on if you just started it yourself.</p>`
     : `<p>You'll be sent back to <code>${escape(app.redirectHost)}</code>. If you don't recognise that, stop here.</p>`;
   return page(
     `Connect ${app.clientName} to ${PRODUCT.name}?`,
     `<p>${name}${app.clientDomain ? ` (${escape(app.clientDomain)})` : ""} will be able to look for coworkers who'd know something, message them on Slack in your name after you say yes, and read the answers you're allowed to see.</p>
-${where}
+${unchecked}${where}
 <form method="post" action="/oauth/authorize"><input type="hidden" name="handle" value="${escape(handle)}">
 <button name="choice" value="yes">Sign in with Slack</button><button class="no" name="choice" value="no">Cancel</button></form>`,
     200,

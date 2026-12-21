@@ -67,6 +67,8 @@ export function toMember(user: SlackUser, teamId: string): Member {
 }
 
 export function handleEvent(company: Company, eventId: string, event: SlackEvent): void {
+  // After an uninstall or a wipe, nothing Slack sends may start a new record.
+  if (company.status !== "active" && company.status !== "off") return;
   if (!company.firstTime(eventId)) return;
   const teamId = company.company?.teamId ?? "";
   switch (event.type) {

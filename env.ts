@@ -6,6 +6,8 @@ export interface Env {
   OAUTH_KV: KVNamespace;
   OAUTH_PROVIDER: OAuthHelpers;
   ASSETS?: Fetcher;
+  /** Requests a minute, per address or per person. Missing in local tests. */
+  RATE?: RateLimit;
 
   /** Where this runs, with no trailing slash. */
   PUBLIC_URL: string;

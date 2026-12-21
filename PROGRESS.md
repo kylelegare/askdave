@@ -1,0 +1,9 @@
+# Progress
+
+Last updated 21 December 2026.
+
+**Done.** Plan steps 1 to 8, plus the website (step 9, built separately): core rules, company storage, MCP tools and sign-in, cheap simulation, Slack code, security pass, handoff, and the stub server for testing real AI apps.
+
+**Next.** Kyle sets up a test workspace using `HANDOFF.md`, runs the stub test, then the two-week trial.
+
+**Stuck.** Nothing.

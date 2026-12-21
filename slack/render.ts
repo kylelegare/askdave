@@ -48,7 +48,7 @@ export function render(company: Company, item: OutboxItem, urls: { connect: stri
       return closed(company, item.ref);
     case "answer": {
       const answer = company.answer(item.ref);
-      return answer && deliverAnswer(company, answer);
+      return answer && company.mayBeAsked(answer.asker) ? deliverAnswer(company, answer) : undefined;
     }
     case "ask_reuse": {
       const answer = company.answer(item.ref);
@@ -94,7 +94,18 @@ function question(company: Company, ask: AskRow): SlackCall {
   if (sources) blocks.push(sources);
   blocks.push(say(q));
   blocks.push(actions(button("Reply", "q_reply", ask.id, { style: "primary" }), button("Not me", "q_not_me", ask.id), button("Ask someone else", "q_other", ask.id)));
-  blocks.push(small(`Asking you because ${ask.passed_by ? lowerNote(ask.reason) : becauseYou(ask.reason)}. Sent by ${asker} using ${PRODUCT.name}. You can also just type your answer here.`));
+  // Slack fills in the sender from their ID, so changing your name to your boss's doesn't work.
+  blocks.push({
+    type: "rich_text",
+    elements: [{
+      type: "rich_text_section",
+      elements: [
+        { type: "text", text: `Asking you because ${ask.passed_by ? lowerNote(ask.reason) : becauseYou(ask.reason)}. Sent by ` },
+        { type: "user", user_id: ask.asker },
+        { type: "text", text: ` using ${PRODUCT.name}. You can also just type your answer here.` },
+      ],
+    }],
+  });
   return post(ask.person, `${asker} has a question: ${q}`, blocks);
 }
 

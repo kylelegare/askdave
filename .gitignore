@@ -4,3 +4,4 @@ node_modules/
 dist/
 sim/report.md
 *.log
+company.json

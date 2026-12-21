@@ -1,4 +1,4 @@
-import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
+import { OAuthError, OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { AUTHORIZE, CALLBACK, signInRoute } from "./auth/signin.ts";
 import { badSettings, companyFor, type Env, type TokenProps } from "./env.ts";
@@ -16,6 +16,7 @@ const mcp = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { teamId, personId, signedInAt } = (ctx as ExecutionContext<TokenProps>).props;
     const stub = companyFor(env, teamId);
+    if (env.RATE && !(await env.RATE.limit({ key: `person:${teamId}:${personId}` })).success) return tooFast();
     if (!stub) return Response.json({ error: "invalid_token" }, { status: 401 });
     const call = <T>(c: ToolCall) => stub.tool({ personId, signedInAt }, c) as Promise<unknown> as Promise<Answer<T>>;
     const company: CompanyApi = {
@@ -51,8 +52,25 @@ async function operator(request: Request, env: Env): Promise<Response> {
   const given = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
   if (request.method !== "POST" || !(await same(given, env.OPERATOR_KEY))) return new Response("Not found", { status: 404 });
   const { action, settings } = (await request.json()) as { action: string; settings?: OperatorSettings };
-  return Response.json(await companyFor(env, env.SLACK_TEAM_ID)!.operator(action, settings ?? {}));
+  const company = companyFor(env, env.SLACK_TEAM_ID)!;
+  if (action === "delete-everything") await forgetLogins(env, await company.everyone());
+  return Response.json(await company.operator(action, settings ?? {}));
 }
+
+/** Logins live outside the company's database, so they're deleted separately. */
+async function forgetLogins(env: Env, people: string[]): Promise<void> {
+  for (const id of people) {
+    const userId = `${env.SLACK_TEAM_ID}-${id}`;
+    let cursor: string | undefined;
+    do {
+      const page = await env.OAUTH_PROVIDER.listUserGrants(userId, cursor ? { cursor } : {});
+      for (const grant of page.items) await env.OAUTH_PROVIDER.revokeGrant(grant.id, userId);
+      cursor = page.cursor;
+    } while (cursor);
+  }
+}
+
+const tooFast = () => new Response("Too many requests", { status: 429, headers: { "retry-after": "60" } });
 
 /** Compare without giving away how much matched. */
 async function same(a: string, b: string): Promise<boolean> {
@@ -78,6 +96,11 @@ function oauth(env: Env): OAuthProvider<Env> {
     accessTokenTTL: 3600,
     refreshTokenTTL: 90 * DAY_SECONDS,
     refreshTokenIdleTTL: 30 * DAY_SECONDS,
+    tokenExchangeCallback: async ({ grantType, props }) => {
+      if (grantType !== "refresh_token") return;
+      const { teamId, personId, signedInAt } = props as TokenProps;
+      if (!(await companyFor(env, teamId)?.stillSignedIn({ personId, signedInAt }))) throw new OAuthError("invalid_grant", { description: "Signed out of Ask Dave" });
+    },
     onError: ({ code, status }) => {
       if (status >= 500) console.error(`askdave: oauth ${code}`);
     },
@@ -90,6 +113,11 @@ export default {
     if (bad.length > 0) {
       console.error(`askdave: missing or too short: ${bad.join(", ")}`);
       return new Response("Ask Dave isn't set up yet. The missing settings are named in the logs.", { status: 503 });
+    }
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/oauth/") || pathname === "/operator") {
+      if (Number(request.headers.get("content-length") ?? 0) > 64_000) return new Response("Too big", { status: 413 });
+      if (env.RATE && !(await env.RATE.limit({ key: `address:${request.headers.get("cf-connecting-ip") ?? ""}` })).success) return tooFast();
     }
     return oauth(env).fetch(request, env, ctx);
   },

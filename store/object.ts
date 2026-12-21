@@ -84,7 +84,7 @@ export class CompanyObject extends DurableObject<Env> {
           return { ok: true, value: this.company.findPeople(me, call.input) };
         case "preview": {
           const p = this.company.prepareAsk(me, call.input);
-          const preview: Preview = { name: p.person.name, title: p.person.title, message: p.message, when: p.when, sources: p.sources.map(({ title, says }) => ({ title, says })), alreadySent: p.existing !== undefined };
+          const preview: Preview = { name: p.person.name, title: p.person.title, message: p.message, when: p.when, sources: p.sources.map(({ title, says, url }) => ({ title, says, url })), alreadySent: p.existing !== undefined };
           return { ok: true, value: preview };
         }
         case "ask":
@@ -117,6 +117,15 @@ export class CompanyObject extends DurableObject<Env> {
     if (until) this.company.setDnd(until);
   }
 
+  /** Asked whenever a token is refreshed, so a dead login is thrown away and not just refused. */
+  async stillSignedIn(caller: Caller): Promise<boolean> {
+    return this.company.signedIn(caller.personId, caller.signedInAt) !== undefined;
+  }
+
+  async everyone(): Promise<string[]> {
+    return this.company.everyone();
+  }
+
   /** Called at sign-in. Guests, bots and strangers don't get a token. */
   async maySignIn(personId: string): Promise<"yes" | "not_installed" | "not_allowed"> {
     const { status } = this.company;
@@ -143,6 +152,8 @@ export class CompanyObject extends DurableObject<Env> {
     const teamId = this.company.company?.teamId;
     if (!teamId) return;
     const users = await this.slack.users();
+    // We may have been wiped while Slack was answering.
+    if (this.company.company?.teamId !== teamId || this.company.status === "removed") return;
     this.company.saveMembers(users.map((u) => toMember(u, teamId)));
   }
 

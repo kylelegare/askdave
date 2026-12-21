@@ -63,6 +63,8 @@ export const LIMITS = {
   perPersonPerDay: 3,
   perAskerPerDay: 10,
   perCompanyPerDay: 200,
+  /** Unsolid checks we'll hold for one person in a day. Solid ones aren't kept. */
+  checksPerAskerPerDay: 100,
   maxPasses: 3,
   messageWords: 80,
   messageChars: 1500,

@@ -7,8 +7,9 @@ import { firstName } from "./text.ts";
 /** Turn "Wrote “X”" into "you wrote “X”", for the person being asked. */
 export function becauseYou(reason: string): string {
   const swaps: [RegExp, string][] = [
-    [/^Wrote /, "you wrote "],
-    [/^Was part of /, "you were part of "],
+    // No titles here. Whoever's asking supplies those, and this line has to be ours.
+    [/^Wrote .*/, "you wrote something this came from"],
+    [/^Was part of .*/, "you were part of a conversation this came from"],
     [/^Has the final say on /, "you have the final say on "],
     [/^Knows about /, "you know about "],
     [/^Answered /, "you answered "],

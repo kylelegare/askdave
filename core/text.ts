@@ -47,8 +47,8 @@ export function topicMatches(bag: ReadonlySet<string>, topic: { name: string; ke
 export function clean(text: string): string {
   return text
     .normalize("NFC")
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "")
-    .replace(/[\u{e0000}-\u{e007f}]/gu, "")
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0]/g, "")
+    .replace(/[\u{e0000}-\u{e01ef}]/gu, "")
     .trim();
 }
 

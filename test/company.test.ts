@@ -34,7 +34,7 @@ describe("the party scene", () => {
         "#holiday-party thread, 9 Dec: We're at $3,500 now",
         "What's the holiday party budget?",
         "[Reply] [Not me] [Ask someone else]",
-        "Asking you because you wrote “#holiday-party thread”. Sent by Kyle Legare using Ask Dave. You can also just type your answer here.",
+        "Asking you because you wrote something this came from. Sent by @U0KYLE using Ask Dave. You can also just type your answer here.",
       ].join("\n"),
     );
 
@@ -92,7 +92,9 @@ describe("saying yes", () => {
     const check = w.company.check(KYLE, request(q(10)));
     expect(check.people).toEqual([]);
     expect(check.verdict).toBe("nothing");
-    expect(() => w.company.askPerson(KYLE, { check_id: check.check_id!, person_id: DAVE, person_name: "Dave Kowalski", message: "What's the alarm code?" }, "app")).toThrow(/face|directly/);
+    expect(check.check_id).toBeNull();
+    expect(check.next_step).toContain("Don't send this one");
+    expect(() => w.company.askPerson(KYLE, { check_id: "null", person_id: DAVE, person_name: "Dave Kowalski", message: "What's the alarm code?" }, "app")).toThrow(Refused);
     expect(w.db.dump()).not.toContain("4417");
   });
   test("naming someone finds them", () => {
@@ -142,7 +144,7 @@ describe("not annoying people", () => {
       for (let i = 0; i < 15; i++) {
         const id = people[i % people.length]!;
         const found = w.company.findPeople(KYLE, { topic: `thing ${i}`, keywords: [], likely_roles: [], person_name: names[id]!, asks_for_secret: false });
-        w.company.askPerson(KYLE, { check_id: found.check_id, person_id: id, person_name: names[id]!, message: `Thing ${i}?` }, "app");
+        w.company.askPerson(KYLE, { check_id: found.check_id!, person_id: id, person_name: names[id]!, message: `Thing ${i}?` }, "app");
         sent++;
       }
     }).toThrow(/limit/);

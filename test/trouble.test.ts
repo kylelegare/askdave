@@ -46,7 +46,7 @@ describe("trouble", () => {
     await w.settle();
     expect(w.submits("U0CARLOS", w.clicks("U0CARLOS", w.lastTo("U0CARLOS"), "Ask someone else"), { who: { selected_user: "U0NOBLE" } })).toEqual({});
     await w.settle();
-    expect(w.lastTo("U0NOBLE").text).toContain("Asking you because Carlos thought of you. Sent by Kyle Legare");
+    expect(w.lastTo("U0NOBLE").text).toContain("Asking you because Carlos thought of you. Sent by @U0KYLE");
     const back = w.clicks("U0NOBLE", w.lastTo("U0NOBLE"), "Not me");
     for (const [bad, why] of [["U0CARLOS", "already been asked"], ["U0KYLE", "person asking"], ["U0NOBLE", "That's you"], ["UGUEST", "can't message them"]]) {
       expect(JSON.stringify(w.submits("U0NOBLE", back, { who: { selected_user: bad } }).respond)).toContain(why);

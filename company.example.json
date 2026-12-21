@@ -1,0 +1,22 @@
+{
+  "installedBy": "Alex Example",
+  "fallback": "Linda Example",
+  "topics": [
+    {
+      "person": "Dave Example",
+      "topic": "security",
+      "keywords": [
+        "customer data"
+      ],
+      "role": "decides"
+    },
+    {
+      "person": "Carlos Example",
+      "topic": "printers",
+      "keywords": [
+        "toner"
+      ],
+      "role": "knows"
+    }
+  ]
+}
