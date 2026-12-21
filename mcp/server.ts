@@ -91,6 +91,16 @@ const askInput = z.object({
 
 const confirmForm = z.object({ send: z.boolean().describe("Send this message") });
 
+export const CHECK_ANSWER = {
+  title: "Check an answer",
+  description:
+    "Check whether an answer about the user's company is solid. Use for questions about the company's people, policies, budgets, pricing, customers, systems, projects or decisions. " +
+    "First look in the sources you already have, then call this with what you found, even if you found nothing. Don't use it for general knowledge. " +
+    "Returns a verdict, any saved answers from coworkers, and who to ask. It doesn't contact anyone.",
+  inputSchema: checkInput,
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
+
 function result(answer: Answer): CallToolResult {
   if (!answer.ok) return { content: [{ type: "text", text: answer.problem }], isError: true };
   const value = answer.value as Record<string, unknown>;
@@ -116,19 +126,7 @@ export function buildServer(company: CompanyApi, settings: ServerSettings, moder
   const codec = createRequestStateCodec<{ ask: string }>({ key: settings.stateKey, ttlSeconds: 600, bind: () => settings.caller });
   const server = new McpServer({ name: "ask-dave", title: PRODUCT.name, version: settings.version }, { instructions: INSTRUCTIONS, requestState: { verify: codec.verify }, capabilities: { tools: {} } });
 
-  server.registerTool(
-    "check_answer",
-    {
-      title: "Check an answer",
-      description:
-        "Check whether an answer about the user's company is solid. Use for questions about the company's people, policies, budgets, pricing, customers, systems, projects or decisions. " +
-        "First look in the sources you already have, then call this with what you found, even if you found nothing. Don't use it for general knowledge. " +
-        "Returns a verdict, any saved answers from coworkers, and who to ask. It doesn't contact anyone.",
-      inputSchema: checkInput,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    },
-    async (input) => result(await company.check(input)),
-  );
+  server.registerTool("check_answer", CHECK_ANSWER, async (input) => result(await company.check(input)));
 
   server.registerTool(
     "find_people",

@@ -1154,6 +1154,14 @@ export class Company {
         return this.takeNext();
       }
     }
+    if (item.kind === "question" || item.kind === "reminder") {
+      // Held up by the off switch or by Slack until after hours? It can wait for the morning.
+      const tz = this.person(this.ask(item.ref)?.person ?? "")?.tz ?? "UTC";
+      if (!isWorkingTime(now, tz)) {
+        this.db.run("UPDATE outbox SET next_at = ? WHERE id = ?", nextWorkingTime(now, tz), item.id);
+        return this.takeNext();
+      }
+    }
     this.db.run("UPDATE outbox SET started = ?, attempts = attempts + 1 WHERE id = ?", now, item.id);
     return item;
   }
