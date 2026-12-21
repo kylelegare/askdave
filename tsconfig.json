@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["core", "store", "mcp", "slack", "auth", "sim", "test", "stub", "worker.ts", "vitest.config.ts"]
+  "include": ["core", "store", "mcp", "slack", "auth", "sim", "test", "stub", "worker.ts", "env.ts", "vitest.config.ts"]
 }

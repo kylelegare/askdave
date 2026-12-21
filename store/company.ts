@@ -326,6 +326,10 @@ export class Company {
     return { name: p.name };
   }
 
+  askable(): string[] {
+    return this.db.all<{ id: string }>("SELECT id FROM people WHERE gone = 0 AND can_be_asked = 1").map((p) => p.id);
+  }
+
   mayBeAsked(personId: string): boolean {
     const p = this.person(personId);
     return !!p && !p.gone && !!p.can_be_asked;
