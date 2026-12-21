@@ -1,0 +1,46 @@
+<!--{"title":"Connect ChatGPT or Claude | Ask Dave","description":"Steps for adding the Ask Dave connector to ChatGPT and Claude.","scripts":["copy.js"]}-->
+<div class="page">
+<h1>Connect your AI</h1>
+<p>Both apps need this address:</p>
+<div class="copy">
+<p id="address">{{connector}}</p>
+<button class="button" type="button" data-copy="address" hidden>Copy address</button>
+</div>
+<p>When the sign-in page opens, choose “Sign in with Slack.”</p>
+
+<h2>Claude</h2>
+<h3>On a Team or Enterprise plan</h3>
+<p>An owner does this once:</p>
+<ol>
+  <li>Go to Organization settings, then Connectors, and click Add.</li>
+  <li>Hover over Custom and choose Web.</li>
+  <li>Paste the address and click Continue.</li>
+  <li>Check that the name is Ask Dave and the sign-in method is OAuth, then click Add.</li>
+</ol>
+<p>Then everyone else opens their connectors page, finds Ask Dave and clicks Connect.</p>
+<h3>On your own plan</h3>
+<ol>
+  <li>Open your connectors page and click Add, then “Add custom connector.”</li>
+  <li>Paste the address and click Continue.</li>
+  <li>Check that the sign-in method is OAuth, then click Add.</li>
+</ol>
+<p>Free accounts can have one custom connector.</p>
+
+<h2>ChatGPT</h2>
+<p>This works on ChatGPT Business, Enterprise and Edu, on the web. On Business, only an admin or owner can do it. On Enterprise and Edu, admins can let other people do it too.</p>
+<ol>
+  <li>Go to Plugins, click the plus button and choose “Add custom MCP server.”</li>
+  <li>Name it Ask Dave and paste the address under Connection.</li>
+  <li>Choose OAuth for authentication, read the warning and tick the box.</li>
+  <li>Click Create, then try it in a new chat by typing @ and picking Ask Dave.</li>
+  <li>Publish it so everyone in your workspace can use it.</li>
+</ol>
+<p>On ChatGPT Pro, custom servers can look things up but can’t send anything, so Ask Dave can’t message people from there.</p>
+
+<h2>Help your AI remember to use it</h2>
+<p>If your company has shared AI instructions, add this:</p>
+<div class="copy">
+<p id="instructions">For questions about our company, including people, policies, budgets, pricing, customers, systems and projects, check your answer with Ask Dave before replying. If it says the answer is shaky or missing, tell the user why and offer to ask the person it suggests. Never contact anyone without the user’s yes.</p>
+<button class="button" type="button" data-copy="instructions" hidden>Copy text</button>
+</div>
+</div>

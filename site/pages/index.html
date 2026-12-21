@@ -1,0 +1,166 @@
+<!--{"title":"Ask Dave","description":"When your AI isn’t sure about something at your company, Ask Dave finds the person who knows, asks them on Slack and brings back the answer.","scripts":["demo.js","certificate.js"]}-->
+<section class="band hero">
+  <div class="memo">
+    <div class="memo-head">
+      <strong>MEMO</strong>
+      <p>To: Everyone</p>
+      <p>Re: Dave</p>
+    </div>
+    <h1>Your AI read everything. It still needs to ask Dave.</h1>
+    <p>When ChatGPT or Claude isn’t sure about something at your company, Ask Dave finds the person who knows, pings them on Slack and brings back the answer.</p>
+    <div class="actions">
+      <a class="button" href="/add">Add to Slack</a>
+      <a class="button plain" href="#demo">Watch it ask Linda</a>
+    </div>
+  </div>
+  <div class="award">
+    <div class="frame"><div>
+      <p>Employee of the Month</p>
+      <img src="/dave.svg" width="400" height="460" alt="A drawing of Dave in a striped shirt and lanyard, mildly surprised to be photographed.">
+    </div></div>
+    <ul class="plates" aria-label="Employee of the Month, by month">
+      <li>January <b>Dave</b></li>
+      <li>February <b>Dave</b></li>
+      <li>March <b>Dave</b></li>
+      <li>April <b>Dave</b></li>
+      <li>May <b>Dave</b></li>
+      <li>June <b>Dave</b></li>
+      <li>July <b>Dave</b></li>
+      <li>August <b>Dave</b></li>
+      <li>September <b>Dave</b></li>
+      <li>October <b>Dave</b></li>
+      <li>November <b>Dave</b></li>
+      <li>December <b>Dave</b></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band demo" id="demo" aria-labelledby="demo-title">
+  <h2 id="demo-title">What’s our budget for the holiday party?</h2>
+  <p>The planning doc says one thing. A Slack thread says another. Linda knows.</p>
+  <div class="stage" id="stage" data-view="laptop" hidden>
+    <div class="tabs">
+      <button type="button" data-show="laptop" aria-pressed="true">Kyle’s laptop</button>
+      <button type="button" data-show="phone" aria-pressed="false">Linda’s phone</button>
+    </div>
+    <div class="laptop">
+      <p class="bar">Kyle’s AI chat</p>
+      <div class="log" id="chat-log" role="log" aria-label="Kyle’s AI chat" tabindex="0"></div>
+    </div>
+    <div class="phone"><div>
+      <p class="bar">Ask Dave <span>in Slack</span></p>
+      <div class="log" id="phone-log" role="log" aria-label="Linda’s phone" tabindex="0"></div>
+    </div></div>
+  </div>
+  <div class="under">
+    <p>This is a re-enactment. Linda is fine.</p>
+    <button class="link" id="replay" type="button" hidden>Start again</button>
+  </div>
+  <details id="transcript" open>
+    <summary>Read it as text</summary>
+    <dl class="transcript">
+      <dt>Kyle, in the AI chat</dt><dd>What’s our budget for the holiday party?</dd>
+      <dt>AI</dt><dd>I found two answers. The planning doc says $5,000 and a later Slack thread says $3,500, so I’m not sure which is right. Want me to ask Linda? She posted in that thread.</dd>
+      <dt>Kyle</dt><dd>Yes, ask Linda.</dd>
+      <dt>Ask Dave, to Linda in Slack</dt><dd>Kyle Legare is working on the holiday party and found two budgets. Holiday party plan, 1 Dec: $5,000. #holiday-party thread, 9 Dec: $3,500. Which is it?</dd>
+      <dt>Linda</dt><dd>$3,500. And no karaoke this year.</dd>
+      <dt>Ask Dave, to Kyle in Slack, 14 minutes later</dt><dd>Linda answered your question about the holiday party budget: “$3,500. And no karaoke this year.”</dd>
+      <dt>Kyle, back in the AI chat</dt><dd>What did Linda say?</dd>
+      <dt>AI</dt><dd>It’s $3,500, and no karaoke this year. That’s what Linda said just now.</dd>
+      <dt>AI, when someone else asks later that week</dt><dd>$3,500, and no karaoke. That’s what Linda said on Monday.</dd>
+    </dl>
+  </details>
+</section>
+
+<section class="band daves">
+  <div>
+    <h2>Everybody’s got one.</h2>
+    <p>Every company has someone who just knows. Half the time Dave is a Linda.</p>
+  </div>
+  <div class="sheet">
+    <h3>People who know things</h3>
+    <table>
+      <thead><tr><th scope="col">Name</th><th scope="col">Knows</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Linda</th><td>The real budget, and why there’s no karaoke</td></tr>
+        <tr><th scope="row">Carlos</th><td>Which toner. Not the one on the label</td></tr>
+        <tr><th scope="row">Raj</th><td>Where the forklift keys are</td></tr>
+        <tr><th scope="row">Priya</th><td>Why the 2019 spreadsheet works. Please don’t touch it</td></tr>
+        <tr><th scope="row">Dave</th><td>Is actually called Dave</td></tr>
+        <tr aria-hidden="true"><td></td><td></td></tr>
+        <tr aria-hidden="true"><td></td><td></td></tr>
+      </tbody>
+    </table>
+    <a class="scrawl" href="#nominate">Who’s yours? Put them up for the award</a>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <h2>How it works</h2>
+  <ol class="notes">
+    <li><h3>Your AI finds a shaky answer</h3><p>Two docs disagree, the policy’s from 2022, or nobody wrote it down.</p></li>
+    <li><h3>It asks if you want to check</h3><p>You see who and what before anything’s sent.</p></li>
+    <li><h3>They reply in Slack</h3><p>You get a message with the answer, and your AI can pick it up from there. If they’re happy to share it, the next person gets it too.</p></li>
+  </ol>
+</section>
+
+<section class="band rules">
+  <div class="rules-grid">
+    <div>
+      <h2>What if Dave gets annoyed?</h2>
+      <p>Then none of this works. So if you’re the Dave, these are the rules.</p>
+    </div>
+    <ul>
+      <li><strong>Three questions a day, tops</strong>Across everyone who’s asking. Your admin can lower it but can’t raise it.</li>
+      <li><strong>Never outside work hours</strong>Weekdays, 9 to 5, in your time zone.</li>
+      <li><strong>One reminder, then it leaves you alone</strong>If you’re busy, it offers to try someone else.</li>
+      <li><strong>“Not me” is a button</strong>So is “Ask someone else.”</li>
+      <li><strong>You can turn it off</strong>Pause it for a week or stop it for good. You don’t need to ask anyone.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band plain">
+  <h2>Privacy</h2>
+  <ul class="promises">
+    <li>We never read your channels, or your DMs with other people.</li>
+    <li>We only store what goes through Ask Dave, plus names, job titles, time zones and status from Slack.</li>
+    <li>We don’t train AI on your data, and we don’t run it through an AI model of our own. The AI app of the person asking does see the answer.</li>
+    <li>Your answers are private until you say otherwise. Only the person who asked can see them.</li>
+    <li>You can delete your answers any time, and an admin can delete everything.</li>
+    <li>There are no reports on how fast people reply.</li>
+  </ul>
+  <p><a href="/privacy">What we store, and for how long</a></p>
+</section>
+
+<section class="band">
+  <h2>Questions</h2>
+  <dl class="faq">
+    <div><dt>Is Dave a real person?</dt><dd>Yours is. Ours is a drawing.</dd></div>
+    <div><dt>What if we don’t have a Dave?</dt><dd>You do. Ask around.</dd></div>
+    <div><dt>Is the AI pretending to be Dave?</dt><dd>No. It goes and finds a person.</dd></div>
+    <div><dt>Does Dave need ChatGPT?</dt><dd>No, just Slack.</dd></div>
+    <div><dt>What does it cost?</dt><dd>Nothing for now.</dd></div>
+    <div><dt>Does it work with Teams?</dt><dd>Not yet.</dd></div>
+    <div><dt>What if Dave’s wrong?</dt><dd>Then it says Dave said it, and when. Same as before, but with a date.</dd></div>
+  </dl>
+</section>
+
+<section class="band nominate" id="nominate">
+  <div>
+    <div>
+      <h2>Nominate your Dave</h2>
+      <p>They’ve earned a certificate. It’s made in your browser. We never receive or store the names.</p>
+      <noscript><p>The certificate needs JavaScript, which is switched off here.</p></noscript>
+      <form class="form" id="cert-form" hidden>
+        <label for="cert-name">Their name</label>
+        <input id="cert-name" maxlength="28" autocomplete="off" value="Linda" aria-describedby="cert-error">
+        <label for="cert-for">What they know</label>
+        <input id="cert-for" maxlength="60" autocomplete="off" value="knowing the real party budget" aria-describedby="cert-error">
+        <button class="button">Download the certificate</button>
+        <p class="error" id="cert-error" role="status"></p>
+      </form>
+    </div>
+    <canvas id="cert" width="1200" height="630" role="img" data-site="{{domain}}" hidden></canvas>
+  </div>
+</section>

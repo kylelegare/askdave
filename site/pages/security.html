@@ -1,0 +1,19 @@
+<!--{"title":"Security | Ask Dave","description":"How Ask Dave is designed to protect company data, and how to report a problem."}-->
+<div class="page">
+<h1>Security</h1>
+<div class="notice"><p><strong>Ask Dave is still being built.</strong> This page describes the design. Someone other than the builder will review it before a real company uses it.</p></div>
+<h2>How it’s designed</h2>
+<ul>
+  <li><strong>Companies are kept apart.</strong> Each one has its own database.</li>
+  <li><strong>Nothing goes out without a yes.</strong> The person asking sees who it’s going to and what it says first.</li>
+  <li><strong>Private stays private.</strong> We check who’s allowed to see an answer every time it’s opened.</li>
+  <li><strong>Slack keys are encrypted.</strong> There are no passwords, because everyone signs in with Slack.</li>
+  <li><strong>Secrets are refused.</strong> It’s built to refuse questions asking for passwords or access codes, and it won’t deliver or save a reply that looks like one.</li>
+  <li><strong>There are limits.</strong> On questions per person and per company, with a switch that stops everything.</li>
+  <li><strong>Guests are blocked.</strong> So are people from other companies in shared channels.</li>
+  <li><strong>Logs have no message text.</strong></li>
+</ul>
+<h2>Report a problem</h2>
+<p>Tell us what you found and how to reproduce it. Please don’t open other people’s data to prove it.</p>
+<p>{{contact}}</p>
+</div>
