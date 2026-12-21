@@ -34,15 +34,8 @@ CREATE TABLE IF NOT EXISTS listings (
 CREATE TABLE IF NOT EXISTS checks (
   id TEXT PRIMARY KEY,
   asker TEXT NOT NULL,
-  question TEXT NOT NULL,
-  topic TEXT NOT NULL,
+  request TEXT NOT NULL,             -- what the AI reported, JSON
   words TEXT NOT NULL,               -- subject words, JSON
-  draft TEXT,
-  sources TEXT NOT NULL,             -- JSON
-  verdict TEXT NOT NULL,
-  rule TEXT NOT NULL,
-  customer INTEGER NOT NULL,
-  secret INTEGER NOT NULL,
   offered TEXT NOT NULL,             -- { person: reason }, JSON
   created INTEGER NOT NULL,
   delete_at INTEGER NOT NULL
@@ -85,6 +78,7 @@ CREATE TABLE IF NOT EXISTS asks (
   outcome TEXT,                      -- null while live, then answered, not_me, dont_know, passed, expired, cancelled, unsent, failed
   channel TEXT,
   ts TEXT,
+  reuse_ts TEXT,                     -- the "can I reuse it?" message
   late_note INTEGER NOT NULL DEFAULT 0,
   UNIQUE (check_id, person, fingerprint)
 );

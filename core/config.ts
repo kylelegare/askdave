@@ -71,7 +71,7 @@ export const LIMITS = {
   sourceChars: 500,
   shownSources: 3,
   quoteChars: 200,
-  replyChars: 4000,
+  replyChars: 3000,
   savedAnswers: 3,
 } as const;
 
