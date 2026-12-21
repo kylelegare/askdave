@@ -16,7 +16,7 @@ const install = config.installOpen
   <input id="code" name="code" required autocomplete="off" spellcheck="false">
   <button class="button">Continue to Slack</button>
 </form>`
-  : `<div class="notice"><p><strong>Ask Dave isn’t open yet.</strong> It’s still being built. When it opens it’ll be free and invite-only, and this is where the invite code will go.</p></div>`;
+  : `<div class="notice"><p><strong>Ask Dave isn’t open yet.</strong> It’s being tried out first. When it opens it’ll be free and invite-only, and this is where the invite code will go.</p></div>`;
 
 const values = {
   name: config.name,

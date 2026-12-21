@@ -83,7 +83,7 @@
       }],
       [1300, () => {
         reuse = el('span', '', 'Yes, anyone here');
-        add(phone, el('div', 'slack', el('p', 'from', 'Ask Dave'), p('Thanks. This goes to Kyle and their AI assistant. Can I reuse it if someone else asks?'),
+        add(phone, el('div', 'slack', el('p', 'from', 'Ask Dave'), p('Thanks. That’s gone to Kyle, and their AI assistant can read it. Can I reuse it if someone else asks?'),
           el('div', 'chips', reuse, el('span', '', 'No, just Kyle'))));
       }],
       [1600, () => reuse.classList.add('picked')],
