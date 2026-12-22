@@ -1,0 +1,36 @@
+{
+  "name": "askdave",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check": "tsc",
+    "test": "vitest run",
+    "sim": "node sim/run.ts",
+    "sim:ai": "node sim/desk.ts",
+    "build": "node site/build.mjs",
+    "manifest": "node scripts/manifest.mjs",
+    "operator": "node scripts/operator.mjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "deploy:stub": "wrangler deploy -c stub/wrangler.jsonc"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "^22",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "miniflare": "5.20261217.1",
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.176.2"
+  }
+}

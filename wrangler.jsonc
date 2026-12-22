@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "askdave",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  // Needed so sign-in can fetch an AI app's details page without being pointed at anything private.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+
+  // The website. Its pages are served first, and anything it doesn't have goes to worker.ts.
+  "assets": { "directory": "site/dist", "binding": "ASSETS", "not_found_handling": "404-page", "run_worker_first": ["/mcp", "/oauth/*", "/slack/*", "/operator", "/.well-known/*"] },
+
+  "durable_objects": { "bindings": [{ "name": "COMPANY", "class_name": "CompanyObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CompanyObject"] }],
+
+  // Fill in the ID that `npx wrangler kv namespace create OAUTH_KV` prints.
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "FILL_ME_IN" }],
+
+  // Sign-in attempts per address, and tool calls per person. The namespace_id only has to be unique in your account.
+  "ratelimits": [{ "name": "RATE", "namespace_id": "7001", "simple": { "limit": 100, "period": 60 } }],
+
+  "vars": {
+    "PUBLIC_URL": "",
+    "SLACK_TEAM_ID": "",
+    "SLACK_CLIENT_ID": ""
+  },
+
+  // Errors only, and our logs never include what anyone said. See worker.ts and store/object.ts.
+  "observability": { "enabled": true }
+}
