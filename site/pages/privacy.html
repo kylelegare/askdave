@@ -14,7 +14,7 @@
 
 <h2>What we store</h2>
 <p><strong>About people.</strong> Slack ID, name, job title, time zone, when they’re away or on do-not-disturb, the topics someone is listed for, and whether they’ve paused or turned off Ask Dave.</p>
-<p><strong>About questions.</strong> When someone’s AI checks an answer, it sends us the question, its draft answer, some topic words and likely job roles, and short quotes from the sources it found, up to 500 characters each. We never store the draft answer. If the answer looks solid, we don’t store the rest either. Otherwise we keep it for the times below, and use the topic words to match similar questions. If a question gets sent, we also store the message and the reply, word for word.</p>
+<p><strong>About questions.</strong> When someone’s AI checks an answer, it sends us the question, its draft answer, some topic words and likely job roles, and short quotes from the sources it found, up to 500 characters each. We never store the draft answer. If the answer looks solid, we don’t store the rest either. Otherwise we keep it for the times below, and use the topic words to match similar questions. If a question gets sent, we also store the message and the reply, word for word. If you type something to Ask Dave outside a question, we keep it for up to a day while it asks who it’s for.</p>
 <p>The quotes in a question are shown to the person being asked, so check the message before you say yes. They may not have access to the document it came from.</p>
 <p><strong>About sign-ins.</strong> Which AI app someone connected and when. The keys we give AI apps are stored only as hashes, so nobody can read them back.</p>
 <p><strong>About the installation.</strong> Your company’s Slack ID and name, and who installed it. The key that lets us send messages in Slack is kept as a hosting secret, never in the database.</p>
@@ -53,7 +53,7 @@
 </table>
 
 <h2>See, move or delete your data</h2>
-<p>Open Ask Dave’s Home tab in Slack to see, edit or delete your answers. Deleting one can’t remove it from chats where someone has already seen it. To get a copy of your data, or have everything deleted for your company, contact us:</p>
+<p>Open Ask Dave’s Home tab in Slack to see, edit or delete your answers. When you edit one, the old version stays in our database until you delete the answer. Deleting one can’t remove it from chats where someone has already seen it. To get a copy of your data, or have everything deleted for your company, contact us:</p>
 <p>{{contact}}</p>
 
 <h2>This website</h2>
