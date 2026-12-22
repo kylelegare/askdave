@@ -29,7 +29,7 @@ export function messagePage(title: string, text: string, status: number, headers
 /** Every string here may have come from the app that's asking, so all of it is escaped. */
 export function consentPage(app: ConsentDescription, handle: string, headers: Headers): Response {
   const name = escape(app.clientName);
-  const unchecked = app.clientDomain ? "" : `<p>The app chose the name “${name}” itself. Nobody has checked it.</p>`;
+  const unchecked = `<p>The app chose the name “${name}” itself. Nobody has checked it.${app.clientDomain ? ` Go by the address, <code>${escape(app.clientDomain)}</code>.` : ""}</p>`;
   const where = app.redirectIsLoopback
     ? `<p class="warn">This connects an app running on your computer. Only go on if you just started it yourself.</p>`
     : `<p>You'll be sent back to <code>${escape(app.redirectHost)}</code>. If you don't recognise that, stop here.</p>`;

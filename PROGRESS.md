@@ -6,6 +6,8 @@ Last updated 22 December 2026.
 
 Also tested with real Claude as the assistant. See `docs/AI-TEST.md`.
 
+Three outside reviewers then tried to break it. What they found is fixed, with a test for each in `test/break.test.ts`. The fixes are waiting to be attacked again.
+
 **Next.** Kyle sets up a test workspace using `HANDOFF.md`, runs the stub test, then the two-week trial.
 
 **Stuck.** Nothing.

@@ -57,29 +57,50 @@ function atLocalHour(at: number, tz: string, addDays: number, hour: number): num
   return guess;
 }
 
-export function isWorkingTime(at: number, tz: string): boolean {
-  const l = localTime(at, tz);
-  return l.weekday >= 1 && l.weekday <= 5 && l.hour >= HOURS.start && l.hour < HOURS.end;
+/** True for a day the company is closed. Days look like 2026-12-25. */
+export type Closed = (day: string) => boolean;
+const never: Closed = () => false;
+
+const DAY_SHAPE = /^(?:\d{4}-)?(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
+
+/** "12-25" is every year. "2026-12-24" is once. "2026-12-24 to 2027-01-01" is a run of days. */
+export function isClosedEntry(entry: string): boolean {
+  const [from, to, more] = entry.split(" to ");
+  if (!from || !DAY_SHAPE.test(from) || more !== undefined) return false;
+  return to === undefined || (DAY_SHAPE.test(to) && from.length === 10 && to.length === 10 && from <= to);
 }
 
-/** `at` if it's already working time, otherwise the next weekday morning. */
-export function nextWorkingTime(at: number, tz: string): number {
-  if (isWorkingTime(at, tz)) return at;
-  for (let d = 0; d < 8; d++) {
+export function closedOn(entries: readonly string[]): Closed {
+  return (day) =>
+    entries.some((entry) => {
+      const [from, to] = entry.split(" to ") as [string, string?];
+      return to ? day >= from && day <= to : from.length === 5 ? day.endsWith(from) : day === from;
+    });
+}
+
+export function isWorkingTime(at: number, tz: string, closed: Closed = never): boolean {
+  const l = localTime(at, tz);
+  return l.weekday >= 1 && l.weekday <= 5 && l.hour >= HOURS.start && l.hour < HOURS.end && !closed(localDay(at, tz));
+}
+
+/** `at` if it's already working time, otherwise the next working morning. */
+export function nextWorkingTime(at: number, tz: string, closed: Closed = never): number {
+  if (isWorkingTime(at, tz, closed)) return at;
+  for (let d = 0; d < 60; d++) {
     const open = atLocalHour(at, tz, d, HOURS.start);
-    if (open > at && isWorkingTime(open, tz)) return open;
+    if (open > at && isWorkingTime(open, tz, closed)) return open;
   }
   return at + 24 * HOUR;
 }
 
-export function addWorkingHours(from: number, hours: number, tz: string): number {
+export function addWorkingHours(from: number, hours: number, tz: string, closed: Closed = never): number {
   let left = hours * HOUR;
-  let at = nextWorkingTime(from, tz);
+  let at = nextWorkingTime(from, tz, closed);
   for (let i = 0; i < 60; i++) {
     const close = atLocalHour(at, tz, 0, HOURS.end);
     if (at + left <= close) return at + left;
     left -= close - at;
-    at = nextWorkingTime(close, tz);
+    at = nextWorkingTime(close, tz, closed);
   }
   return at;
 }

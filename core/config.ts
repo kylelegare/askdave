@@ -36,6 +36,8 @@ export const DEFAULT_STRICT_TOPICS: StrictTopic[] = [
 
 export const POINTS = {
   answeredBefore: 5,
+  /** They answered something nearby. A hint, not a claim to the whole subject. */
+  answeredNearby: 2,
   decidesWhenDisagree: 6,
   knows: 4,
   wroteSource: 4,
@@ -45,6 +47,8 @@ export const POINTS = {
   /** Added for people on the newest source when sources disagree. */
   newestWhenDisagree: 2,
   titleFits: 2,
+  /** The topic's own words are in their job title, or point at their kind of job. */
+  topicFitsTitle: 1,
   pickedBefore: 1,
   saidNotMe: -5,
 } as const;
@@ -57,6 +61,12 @@ export const ROUTING = {
   maxRoles: 3,
   /** Shared words before two questions count as the same subject. */
   sameSubjectWords: 2,
+  /** How much of the new subject an old one has to cover before it's the same subject and not a neighbour. */
+  sameSubjectPart: 0.66,
+  /** Stricter, because one word is the difference between "new client policy" and "client data policy". */
+  expertPart: 0.75,
+  /** Having answered once doesn't make someone the expert for ever. */
+  answeredFadesDays: 180,
 } as const;
 
 export const LIMITS = {
@@ -77,15 +87,24 @@ export const LIMITS = {
   quoteChars: 200,
   replyChars: 3000,
   savedAnswers: 3,
+  /** Questions to choose from when someone types outside a thread. */
+  candidates: 4,
+  /** A question has to stand on its own before its answer can be shared. */
+  publicQuestionWords: 5,
 } as const;
 
 export const HOURS = { start: 9, end: 17, remindAfter: 4, expireAfter: 8 } as const;
+
+/** Nobody is messaged on these days. Every year, unless the company sets its own list. */
+export const DEFAULT_CLOSED: readonly string[] = ["12-25", "01-01"];
 
 export const REPLY = {
   /** A reply is delivered once the person has been quiet this long... */
   quiet: 2 * MINUTE,
   /** ...or this long after their first message, whichever comes first. */
   max: 10 * MINUTE,
+  /** Messages typed outside a thread this close together are shown back as one. */
+  together: 2 * MINUTE,
 } as const;
 
 export const KEEP = {
@@ -95,5 +114,7 @@ export const KEEP = {
   privateAnswer: 90 * DAY,
   audit: 180 * DAY,
   seenEvent: DAY,
+  /** Something typed outside a thread, waiting for them to say who it's for. */
+  loose: DAY,
   afterUninstall: 30 * DAY,
 } as const;

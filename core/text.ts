@@ -17,6 +17,8 @@ export function stem(word: string): string {
 export function words(text: string): string[] {
   const found = text
     .normalize("NFKC")
+    // The department, not the pronoun. "it" is too common a word to keep otherwise.
+    .replace(/\bI\.?T\b\.?|\bit(?= (?:support|help|helpdesk|department|dept|team|desk|manager|admin)\b)/g, " infotech ")
     .toLowerCase()
     .replace(/['’]s\b/g, "")
     .match(/[\p{L}\p{N}]+/gu);
@@ -43,13 +45,30 @@ export function topicMatches(bag: ReadonlySet<string>, topic: { name: string; ke
   return covers(bag, topic.name) || topic.keywords.some((k) => covers(bag, k));
 }
 
+/** Everything Unicode says to draw as nothing, plus the blank Braille cell. A few "format" characters are visible, so they stay. */
+const INVISIBLE = /(?![\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\u{110bd}\u{110cd}])[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]/gu;
+
 /** Drop invisible and direction-changing characters that can disguise text. */
 export function clean(text: string): string {
   return text
     .normalize("NFC")
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0]/g, "")
-    .replace(/[\u{e0000}-\u{e01ef}]/gu, "")
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, "")
+    .replace(INVISIBLE, (ch, at: number, all: string) => (needed(ch, all.slice(0, at), all.slice(at + ch.length)) ? ch : ""))
     .trim();
+}
+
+/** Joined emoji, and scripts such as Persian and Hindi, need a joiner to read properly. */
+function needed(ch: string, before: string, after: string): boolean {
+  if (ch === "\ufe0f") return /[\p{Extended_Pictographic}#*0-9]$/u.test(before) && (!/[#*0-9]$/.test(before) || after.startsWith("\u20e3"));
+  if (ch === "\u200d" && /\p{Extended_Pictographic}[\ufe0f\p{Emoji_Modifier}]*$/u.test(before)) return /^\p{Extended_Pictographic}/u.test(after);
+  if (ch !== "\u200d" && ch !== "\u200c") return false;
+  const joins = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Mongolian}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Khmer}]/u;
+  return joins.test(before.slice(-1)) && (ch === "\u200d" || joins.test(after.slice(0, 1)));
+}
+
+/** For checking, never for showing: every invisible character gone, and look-alike widths flattened. */
+export function bare(text: string): string {
+  return text.normalize("NFKC").replace(INVISIBLE, "");
 }
 
 export function trimTo(text: string, max: number): string {
@@ -64,6 +83,15 @@ export function countWords(text: string): number {
 export function list(items: string[], joiner = "and"): string {
   if (items.length < 2) return items.join("");
   return `${items.slice(0, -1).join(", ")} ${joiner} ${items.at(-1)}`;
+}
+
+/**
+ * A first name to put inside a sentence we wrote for the user's AI. People
+ * choose their own names, so anything that isn't plainly a name stays out.
+ */
+export function plainFirst(name: string): string {
+  const first = firstName(name);
+  return /^[\p{L}\p{M}'’.-]{1,30}$/u.test(first) ? first : "Your coworker";
 }
 
 export function firstName(name: string): string {

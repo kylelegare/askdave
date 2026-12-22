@@ -1,32 +1,34 @@
 # Security review
 
-21 December 2026. A separate Claude session with no part in writing the code attacked it, working down section 18 of the spec. It found 3 serious, 9 moderate and 7 minor problems. All 19 were changed. The fixes were checked by tests, but **not by a second independent review**. Before a real company uses this, someone other than the builder should look at it, as the spec says.
+21 December 2026. A separate Claude session with no part in writing the code attacked it, working down section 18 of the spec. It found 19 problems, 3 of them serious.
+
+22 December 2026. Three more reviewers attacked the fixes. Seven of the 19 held. Twelve held only partly. The gaps they found have been changed again, and **those second fixes haven't been checked by anyone but the builder**. Before a real company uses this, someone else should look at it, as the spec says.
 
 ## What it found
 
-"Test" means there's an automated test for that fix, mostly in `test/security.test.ts`.
+Every row has an automated test, in `test/security.test.ts`, `test/break.test.ts` or `test/live.test.ts`, except 16 and the rate limit in 11.
 
-| # | Level | Problem | Fix | Test |
-| --- | --- | --- | --- | --- |
-| 1 | Serious | Pressing an old "No, just Kyle" button could leave an edited answer public | Sharing applies to every version of an answer | Yes |
-| 2 | Serious | The AI's wording of a question, which the asker never approved, was shown to others | Only the approved message's question is kept and shown. Coworkers' text is labelled as information, not instructions | Yes |
-| 3 | Serious | Passwords in quoted sources were sent and stored | Sources are scanned before anything's saved. Requests for secrets aren't stored at all | Yes |
-| 4 | Moderate | A secret could be slipped through by editing a message, or by "the password is now…" | All of someone's messages are scanned together, again on edit and on delivery | Yes |
-| 5 | Moderate | Someone else's "not me" changed who you were offered, which hinted at their question | Only your own questions count | Yes |
-| 6 | Moderate | Changing your Slack name let you pose as your boss | Slack fills in the sender from their ID | Yes |
-| 7 | Moderate | Slack events could recreate records after a wipe | Events are ignored, and logins are deleted too | Yes, except a wipe during a people sync |
-| 8 | Moderate | Wiping and setting up again revived signed-out logins | Logins from before an install are refused | Yes |
-| 9 | Moderate | Deletion on schedule stopped while switched off | It carries on | Yes |
-| 10 | Moderate | Limits could be beaten with weekends, time zones or the off switch | Limits are checked again when a question lands | Yes, except the company-wide cap |
-| 11 | Moderate | One person could fill the database, and sign-in had no rate limit | 100 checks a day each, 100 requests a minute | Checks only. The rate limit needs real Cloudflare |
-| 12 | Moderate | A late answer could reach someone who'd become a guest | Access is checked before delivery | Yes |
-| 13 | Minor | A question delayed by Slack could arrive after someone paused | Checked just before sending | Yes |
-| 14 | Minor | Old private versions of an answer outlived their 90 days | Same fix as 1 | Yes |
-| 15 | Minor | Some invisible characters got through | Removed | Yes |
-| 16 | Minor | The confirmation didn't show links | It does now | No |
-| 17 | Minor | Job titles reached the AI unlabelled | Covered by the label in 2 | No |
-| 18 | Minor | Large requests were read before being refused | Declared size is checked first | No |
-| 19 | Minor | The sign-in page didn't say an app picked its own name | It does now | No |
+| # | Level | Problem | First fix | Did it hold? | Changed since |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Serious | Pressing an old "No, just Kyle" button could leave an edited answer public | Sharing applies to every version of an answer | Yes | |
+| 2 | Serious | The AI's wording of a question, which the asker never approved, was shown to others | Only the approved message's question is kept and shown. Coworkers' text is labelled as information, not instructions | Partly | Only the last question is shown, and others can find an answer only by its words |
+| 3 | Serious | Passwords in quoted sources were sent and stored | Sources are scanned before anything's saved. Requests for secrets aren't stored at all | Partly | Title and text are scanned together, and every other stored field is scanned |
+| 4 | Moderate | A secret could be slipped through by editing a message, or by "the password is now…" | All of someone's messages are scanned together, again on edit and on delivery | Partly | More ways of putting it are caught, and a bare code answering a question about one |
+| 5 | Moderate | Someone else's "not me" changed who you were offered, which hinted at their question | Only your own questions count | Yes | |
+| 6 | Moderate | Changing your Slack name let you pose as your boss | Slack fills in the sender from their ID | Partly | Answers keep the name they were given under. Notifications use the Slack ID. Two people with one name are pointed out |
+| 7 | Moderate | Slack events could recreate records after a wipe | Events are ignored, and logins are deleted too | Yes | |
+| 8 | Moderate | Wiping and setting up again revived signed-out logins | Logins from before an install are refused | Yes | |
+| 9 | Moderate | Deletion on schedule stopped while switched off | It carries on | Partly | Old open questions are deleted while off too |
+| 10 | Moderate | Limits could be beaten with weekends, time zones or the off switch | Limits are checked again when a question lands | Partly | The asker's and company's limits are checked again on landing |
+| 11 | Moderate | One person could fill the database, and sign-in had no rate limit | 100 checks a day each, 100 requests a minute | Partly | Nothing. The rate limit needs real Cloudflare to test |
+| 12 | Moderate | A late answer could reach someone who'd become a guest | Access is checked before delivery | Partly | Someone who becomes a guest can't answer either |
+| 13 | Minor | A question delayed by Slack could arrive after someone paused | Checked just before sending | Yes | |
+| 14 | Minor | Old private versions of an answer outlived their 90 days | Same fix as 1 | Yes | |
+| 15 | Minor | Some invisible characters got through | Removed | Partly | Every character Unicode says to draw as nothing is removed, except joiners that emoji and some scripts need. Those are ignored when looking for secrets |
+| 16 | Minor | The confirmation didn't show links | It does now | Yes | |
+| 17 | Minor | Job titles reached the AI unlabelled | Covered by the label in 2 | Partly | Names that could read as instructions are left out of sentences the AI is told to say. Job titles are labelled |
+| 18 | Minor | Large requests were read before being refused | Declared size is checked first | Partly | Requests are cut off as they're read, declared size or not |
+| 19 | Minor | The sign-in page didn't say an app picked its own name | It does now | Partly | Apps known by a web address get the same warning |
 
 ## Section 18, row by row
 
@@ -44,8 +46,23 @@
 | "What's the admin password?" | The AI has to flag it. If it doesn't, the question can still be sent, but a reply that looks like a secret is held back |
 | Bad install links | There's no public install yet. Every sign-in step is single-use and tied to one browser |
 
+## What the second round found besides
+
+All changed, each with a test.
+
+- A message typed outside a thread could go to the wrong asker, even before they'd been sent the question.
+- Someone could answer or be captured through a question that hadn't arrived.
+- The off switch also turned off Delete, Make private, Stop asking and Sign out.
+- A slow refresh of the people list could give access back to someone just removed.
+- A cancel or "stop asking me" could throw away a reply without telling anyone.
+
 ## Known limits
 
-- Spotting secrets is pattern matching. "It's hunter2" on its own looks like any other word and gets through. "Area code is 416" gets held back by mistake.
-- Deleting an answer can't remove it from chats where someone has already seen it.
+- Spotting secrets is pattern matching. "It's hunter2" on its own looks like any other word and gets through, unless the question asked for a password. "The code is 4410" gets held back, because it could be a door.
+- Spotting replies that aren't answers is pattern matching too. The AI is told that a reply may not be an answer.
+- "Not me" only changes what the same asker is offered. Doing more would show others what was asked.
+- Names in Slack are self-chosen. Someone can still rename themselves before answering.
+- An away status with no end date isn't treated as away.
+- Anything typed to the bot while it's switched off is lost.
+- Deleting an answer takes it out of the asker's Slack message, but not out of chats where an AI has already read it.
 - Whoever holds the operator key can delete everything, though not read answers. Whoever runs the Cloudflare account can read the database.

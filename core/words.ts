@@ -1,6 +1,6 @@
-import { RULES } from "./config.ts";
+import { LIMITS, RULES } from "./config.ts";
 import { sourceTime, type Rule, type Source } from "./rules.ts";
-import { firstName } from "./text.ts";
+import { countWords, firstName } from "./text.ts";
 
 /** Sentences the product writes for itself. Section 7 of the spec has the rules of funny. */
 
@@ -27,6 +27,7 @@ export function draftMessage(o: { asker: string; topic: string; question: string
   const who = firstName(o.asker);
   const found: Record<Rule, string> = {
     saved_answer: "wants to check something",
+    newer_saved_answer: "wants to check something a coworker said",
     solid: "wants to double-check something",
     no_sources: "couldn't find anything written down",
     sources_disagree: `found ${o.sources.length === 2 ? "two answers" : "answers"} that don't match`,
@@ -45,6 +46,25 @@ function ageWords(sources: Source[], now: number): string {
   if (times.length === 0) return "with no date on it";
   const days = (now - Math.max(...times)) / 86_400_000;
   return days > RULES.staleDaysStrict ? `from ${new Date(Math.max(...times)).getUTCFullYear()}` : "that may be out of date";
+}
+
+/** "Hi Linda, " was written to Linda. Leave it off when the message goes to anyone else, or on record. */
+export function withoutGreeting(message: string, name: string): string {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rest = message.trim().replace(new RegExp(`^(?:(?:hi|hey|hello|dear|good (?:morning|afternoon))(?: there)?(?:,? ${escaped})?|${escaped})\\s*[,.!:–—-]+\\s*`, "i"), "");
+  return rest ? rest[0]!.toUpperCase() + rest.slice(1) : message.trim();
+}
+
+/**
+ * The part of a message that could be shown to coworkers who weren't in it, if
+ * the person who answers agrees. Only ever the question itself, and nothing at
+ * all if it can't be told apart or doesn't make sense alone.
+ */
+export function publicQuestion(message: string): string | undefined {
+  const { lead, question } = splitQuestion(message);
+  if (!question.endsWith("?") || countWords(question) < LIMITS.publicQuestionWords) return undefined;
+  if (!lead && /[.!?:;\n]\s+\S/.test(question)) return undefined;
+  return question;
 }
 
 /** Split a message so its question can sit at the end, after the sources. */

@@ -2,7 +2,8 @@ import { acceptedContent, CLIENT_CAPABILITIES_META_KEY, createRequestStateCodec,
 import { z } from "zod";
 import { LIMITS, PRODUCT } from "../core/config.ts";
 import type { CheckRequest, ConfirmedBy } from "../store/company.ts";
-import { clean, firstName } from "../core/text.ts";
+import { clean, firstName, plainFirst } from "../core/text.ts";
+import { publicQuestion } from "../core/words.ts";
 
 /** What the tools need from a company. The person comes from their token, never from the input. */
 export type Answer<T = unknown> = { ok: true; value: T } | { ok: false; problem: string };
@@ -58,7 +59,7 @@ const source = z.object({
 
 const topic = text(100).describe("The topic in a few words");
 const keywords = z.array(text(60)).max(6).default([]).describe("3 to 6 single words a coworker might use for this topic");
-const likelyRoles = z.array(text(60)).max(3).default([]).describe("Up to 3 job functions likely to know, likeliest first, such as finance or office manager");
+const likelyRoles = z.array(text(60)).max(3).default([]).describe("Up to 3 job functions likely to know, likeliest first, such as finance or office manager. If nobody has settled it yet, or all you found is rumour, one of the three must be whoever would make that decision, such as CEO for company-wide plans");
 const asksForSecret = z.boolean().describe("True if the answer would be a password, access code, key or card number");
 
 const checkInput = z.object({
@@ -86,7 +87,7 @@ const askInput = z.object({
   check_id: z.string().max(80),
   person_id: z.string().max(80),
   person_name: z.string().max(100).describe("The recipient's name, exactly as listed"),
-  message: z.string().min(1).max(LIMITS.messageChars).describe(`The exact message the user approved. Under ${LIMITS.messageWords} words, ending with the question`),
+  message: z.string().min(1).max(LIMITS.messageChars).describe(`The exact message the user approved. Under ${LIMITS.messageWords} words. End with one question that makes sense on its own to someone who hasn't read the rest`),
 });
 
 const confirmForm = z.object({ send: z.boolean().describe("Send this message") });
@@ -145,7 +146,8 @@ export function buildServer(company: CompanyApi, settings: ServerSettings, moder
       title: "Message a coworker",
       description:
         "Send a Slack message to a coworker on the user's behalf. Only call this after the user has seen the recipient and the message and clearly said yes. " +
-        "Up to 3 quotes from the sources in check_answer are sent with it, so tell the user that too.",
+        "Up to 3 quotes from the sources in check_answer are sent with it, so tell the user that too. " +
+        "Later, if the coworker agrees, others at the company could see the last sentence and the answer, so keep anything private out of that sentence.",
       inputSchema: askInput,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
@@ -194,10 +196,12 @@ export function buildServer(company: CompanyApi, settings: ServerSettings, moder
 }
 
 function confirmation(p: Preview): string {
+  const open = publicQuestion(p.message);
   const quotes = p.sources.map((s) => `- ${s.title}${s.url ? ` (${s.url})` : ""}: ${s.says}`).join("\n");
   return [
     `Send this to ${p.name}${p.title ? ` (${p.title})` : ""} on Slack${p.when === "now" ? "" : ` ${p.when}`}?`,
     p.message,
+    ...(open ? [`If ${plainFirst(p.name)} agrees, others here may later see this part, with the answer: “${open}”`] : []),
     ...(quotes ? [`${firstName(p.name)} will also see these quotes:\n${quotes}`] : []),
   ].join("\n\n");
 }

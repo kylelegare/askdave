@@ -1,6 +1,10 @@
 {
   "installedBy": "Alex Example",
   "fallback": "Linda Example",
+  "closed": [
+    "12-25",
+    "01-01"
+  ],
   "topics": [
     {
       "person": "Dave Example",

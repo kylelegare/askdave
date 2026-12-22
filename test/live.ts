@@ -12,6 +12,8 @@ export const SECRETS = {
 export interface SlackRequest {
   method: string;
   body: Record<string, unknown>;
+  /** What we said the message's ID was. */
+  ts: string;
 }
 
 /** The real Worker in Cloudflare's own runtime, with only Slack replaced. */
@@ -53,8 +55,9 @@ export class Live {
     if (method === "users.list") return MfResponse.json({ ok: true, members: this.members });
     if (method === "dnd.teamInfo") return MfResponse.json({ ok: true, users: {} });
     const body = (await request.json()) as Record<string, unknown>;
-    this.slack.push({ method, body });
-    return MfResponse.json({ ok: true, channel: `D${String(body["channel"] ?? "").slice(1)}`, ts: `17.${String(++this.serial).padStart(6, "0")}` });
+    const ts = `17.${String(++this.serial).padStart(6, "0")}`;
+    this.slack.push({ method, body, ts });
+    return MfResponse.json({ ok: true, channel: `D${String(body["channel"] ?? "").slice(1)}`, ts });
   }
 
   fetch(path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) {

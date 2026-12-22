@@ -1,3 +1,5 @@
+import { bare } from "./text.ts";
+
 /**
  * Mechanical checks only. Deciding whether a question *asks* for a secret is a
  * judgement about meaning, so the user's AI makes it (`asks_for_secret`).
@@ -11,6 +13,7 @@ const KEY_SHAPES: RegExp[] = [
   /\bxapp-[A-Za-z0-9-]{10,}/,
   /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/,
   /\bgh[pousr]_[A-Za-z0-9]{20,}/,
+  /\bhooks\.slack\.com\/(?:services|workflows|triggers)\/\S{10,}/,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/,
   /\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}/,
   /\bAIza[A-Za-z0-9_-]{30,}/,
@@ -25,8 +28,8 @@ const SECRET_NOUN =
 const HARMLESS_NEXT = new Set(
   ("a about above also always an any at available behind below being by changed changing different expired from given going handled " +
     "held here in inside just kept known locked managed missing needed never no not now obsolete old on only optional out " +
-    "please posted printed private required reset rotated secret set shared somewhere still stored taped that the their there " +
-    "unchanged under unknown up usually with within wrong written your").split(" "),
+    "ask please posted printed private required reset rotated secret set shared somewhere still stored taped that the their there " +
+    "another anything same something unchanged under unknown up usually with within wrong written your").split(" "),
 );
 
 function luhn(digits: string): boolean {
@@ -57,15 +60,31 @@ function hasKey(text: string): boolean {
 }
 
 function hasPassword(text: string): boolean {
-  const stated = new RegExp(`\\b${SECRET_NOUN}(?:\\s+(?:for|to|on|of)\\s+(?:\\S+\\s+){1,4}?)?(?:\\s*(?:'s|’s|is|was|:|=)\\s*)+(?:(?:now|still|currently|actually|just|again|really|probably|basically|simply|always|also)\\s+)*["'“‘\`]?([^\\s"'”’\`]+)`, "gi");
+  const stated = new RegExp(`\\b${SECRET_NOUN}(?:\\s+(?:for|to|on|of)\\s+(?:\\S+\\s+){1,4}?)?(?:\\s*(?:'s|’s|\\b(?:is|was|will be|(?:has |just |got )*changed to|(?:is |was )?(?:now )?set to|became)\\b|:|=)\\s*)+(?:(?:now|still|currently|actually|just|again|really|probably|basically|simply|always|also)\\s+)*["'“‘\`]?([^\\s"'”’\`]+)`, "gi");
   for (const match of text.matchAll(stated)) {
     const next = match[1]!.replace(/[.,;!?)]+$/, "");
+    // "The secret is patience" and "the combination is chicken or fish" are ordinary English.
+    if (/^(?:secret|token|combination)\b/i.test(match[0]) && !/\d/.test(next) && next.length < 12) continue;
     if (next && !HARMLESS_NEXT.has(next.toLowerCase())) return true;
   }
-  return /\b(?:code|combo)(?:\s*(?:'s|’s|is|:|=)\s*)+["'“‘]?[#*]?\d{3,10}\b/i.test(text);
+  // "Password - Summer2026!", "alarm code 4821", "login: admin / Summer2026!"
+  if (new RegExp(`\\b${SECRET_NOUN}(?:\\s*\\([^)]*\\))?\\s*(?:-|–|—|→|->|=>|\\bis\\b|:)?\\s*["'“‘\`]?(?=\\S*\\d)(?=\\S*[A-Za-z!@#$%^&*]|\\d{4,10}\\b)[^\\s"'”’\`]{4,}`, "i").test(text)) return true;
+  if (/\b(?:pass|passwd|pw|login|credentials)\s*(?:is|:|=|-)\s*(?:\S+\s*\/\s*)?(?=\S*\d)(?=\S*[A-Za-z])\S{6,}/i.test(text)) return true;
+  if (/\b(?:code|combo|number) (?:for|to|on|of) (?:the |our |my )?(?:\S+ ){0,2}?(?:safe|door|alarm|gate|garage|lock|lockbox|padlock|keypad|entrance|vault|key ?box)\b\s*(?:'s|’s|is|was|:|=)\s*(?:now\s+)?["'“‘]?[#*]?\d{3,10}\b/i.test(text)) return true;
+  // A bare code is only a worry when it isn't an everyday kind of code.
+  return [...text.matchAll(/(\b\S+\s+)?\b(?:code|combo)(?:\s*(?:'s|’s|is|:|=)\s*)+["'“‘]?[#*]?\d{3,10}\b/gi)].some((m) => !EVERYDAY_CODE.test(m[1] ?? ""));
 }
 
-export function findSecret(text: string): SecretKind | undefined {
+const EVERYDAY_CODE = /\b(?:cost|gl|ledger|department|dept|project|area|zip|post|postal|dress|discount|promo|coupon|country|dialling|dialing|product|item|error|status|sort|tax|nominal|job|charge|billing|budget|expense|account|centre|center|supplier|vendor|colour|color|branch|store|site|hs|tariff|course|class)\s*$/i;
+
+/** A question about a password or door code, answered with just the code. */
+export function isBareSecret(question: string, reply: string): boolean {
+  return new RegExp(`\\b${SECRET_NOUN}\\b`, "i").test(bare(question)) && /^\S*\d\S*$/.test(bare(reply).trim());
+}
+
+/** Looked at with everything invisible taken out, whatever the text will be shown with. */
+export function findSecret(shown: string): SecretKind | undefined {
+  const text = bare(shown);
   if (hasCardNumber(text)) return "card number";
   if (hasKey(text)) return "key";
   if (hasPassword(text)) return "password";
@@ -80,10 +99,11 @@ export function hasBroadcast(text: string): boolean {
 const NO_IDEA = new Set([
   "i don't know", "i dont know", "don't know", "dont know", "dunno", "i dunno", "idk", "no idea", "i have no idea",
   "no clue", "i have no clue", "not sure", "i'm not sure", "im not sure", "no idea sorry", "sorry no idea",
-  "sorry i don't know", "sorry i dont know", "i don't know sorry", "beats me", "couldn't tell you", "can't help sorry",
+  "sorry i don't know", "sorry i dont know", "i really don't know", "i really have no idea",
+  "keine ahnung", "no sé", "no se", "je ne sais pas", "aucune idée", "não sei", "non lo so", "weet ik niet", "i don't know sorry", "beats me", "couldn't tell you", "can't help sorry",
 ]);
 
-const NOT_ME = new Set(["not me", "not me sorry", "sorry not me", "wrong person", "not my area", "ask someone else"]);
+const NOT_ME = new Set(["not me", "not me sorry", "sorry not me", "wrong person", "wasn't me", "wasnt me", "not my area", "not my department", "not my thing", "ask someone else"]);
 
 /** Whole-message matches only, so "I don't know, probably $3,500" is still an answer. */
 export function shortReply(text: string): "dont_know" | "not_me" | undefined {

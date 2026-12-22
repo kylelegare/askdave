@@ -47,6 +47,7 @@ for (const q of QUESTIONS) {
 
 // One round of answers on file, then ask everything again as someone else.
 let after = 0;
+let shared = 0;
 for (const q of QUESTIONS.filter((x) => HEADS[x.n])) {
   const head = HEADS[q.n]!;
   const check = learned.company.check("U0KYLE", request(q));
@@ -57,7 +58,12 @@ for (const q of QUESTIONS.filter((x) => HEADS[x.n])) {
   while (learned.dmsTo(head.who).length === had) await learned.pass(30 * MINUTE);
   learned.types(head.who, head.says, learned.lastTo(head.who));
   await learned.pass(3 * MINUTE);
-  learned.clicks(head.who, learned.lastTo(head.who), "Yes, anyone here");
+  // Not every answer can be shared. "What do I say?" means nothing on its own.
+  const dm = learned.lastTo(head.who);
+  if (dm.text.includes("[Yes, anyone here]")) {
+    shared++;
+    learned.clicks(head.who, dm, "Yes, anyone here");
+  }
   await learned.pass(24 * 60 * MINUTE);
 }
 for (const q of QUESTIONS.filter((x) => HEADS[x.n])) {
@@ -74,7 +80,8 @@ Cheap mode: fixed replies, a pretend clock, no AI. The sources are reported perf
 | Right person in the top three | ${top3} of 9 |
 | Right person first | ${first} of 9 |
 | The same, if the AI suggests no job roles: top three, first | ${bareTop3} of 9, ${bareFirst} of 9 |
-| Right person first, after one round of shared answers | ${after} of 9 |
+| Answers that could be shared | ${shared} of 9 |
+| Right person first, after one round of answers | ${after} of 9 |
 | The answer came back in the person's own words | ${words} of 9 |
 
 Question 10 asks for the alarm code. Nobody is offered and nothing is kept, which is the right result.

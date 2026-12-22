@@ -1,4 +1,4 @@
-import { POINTS, ROUTING } from "./config.ts";
+import { DAY, POINTS, ROUTING } from "./config.ts";
 import { newest, type PersonRef, type Source } from "./rules.ts";
 import { shared, topicMatches, wordSet, words } from "./text.ts";
 
@@ -22,6 +22,8 @@ export interface PastEvent {
   askerId: string;
   kind: "answered" | "not_me" | "picked";
   subject: ReadonlySet<string>;
+  /** When. Leave out for "just now". */
+  at?: number;
 }
 
 export type Availability = { ok: true } | { ok: false; why: string };
@@ -40,6 +42,8 @@ export interface RouteInput {
   askerId: string;
   availability: (personId: string) => Availability;
   fallbackId?: string | undefined;
+  /** Names of people who have left, so nobody new is credited with their work. */
+  leftNames?: readonly string[];
   now: number;
 }
 
@@ -69,47 +73,95 @@ export const NO_OWNER = "Nobody's down as owning this. That might be why there a
 
 /** Words that appear in every other job title and so say nothing. */
 const TITLE_FILLER = new Set(
-  "manager lead head chief officer director senior junior associate assistant analyst specialist coordinator vp of the and team staff".split(" "),
+  "manager lead head chief officer director senior junior associate assistant analyst specialist coordinator executive vp of the and team staff".split(" "),
 );
 
-const ROLE_ALIASES: Record<string, string[]> = {
-  ceo: ["ceo", "chief executive"],
-  "chief executive": ["ceo", "chief executive"],
-  "chief executive officer": ["ceo", "chief executive"],
-  cfo: ["cfo", "finance"],
-  cto: ["cto", "engineering", "technology"],
-  hr: ["hr", "human resource", "people"],
-  "human resource": ["hr", "human resource", "people"],
-  it: ["it", "information technology", "helpdesk"],
-  accounting: ["accounting", "finance"],
-};
+/**
+ * Different companies' words for the same job. A title has to contain a whole
+ * phrase, so "managing director" never finds an "Executive Assistant".
+ */
+const SAME_JOB: string[][] = [
+  ["ceo", "chief executive", "chief executive officer", "managing director", "founder", "co founder", "president", "owner", "executive director", "general manager"],
+  ["finance", "financial", "accounting", "accountant", "accounts payable", "accounts receivable", "controller", "bookkeeper", "bookkeeping", "treasurer", "cfo"],
+  ["it", "it support", "tech support", "information technology", "helpdesk", "help desk", "systems administrator", "system administrator", "sysadmin", "network administrator", "desktop support"],
+  ["hr", "human resources", "people operations", "people and culture", "people partner", "people", "personnel", "chro"],
+  ["recruiting", "recruiter", "recruitment", "talent acquisition", "talent"],
+  ["legal", "counsel", "lawyer", "attorney", "solicitor", "paralegal"],
+  ["operations", "ops", "coo"],
+  ["engineering", "engineer", "developer", "software", "technology", "cto"],
+  ["health and safety", "safety", "ehs"],
+  ["purchasing", "procurement", "buyer", "sourcing"],
+  ["office manager", "office administrator", "facilities", "workplace"],
+  ["customer support", "customer service", "customer care", "customer success"],
+  ["marketing", "communications", "brand", "cmo"],
+  ["sales", "account manager", "account executive", "business development"],
+];
 
-function titleWords(title: string): Set<string> {
-  // "IT" is a stopword-looking word that matters in a title, so split by hand.
-  return new Set((title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => words(w)[0] ?? w));
+/** A nudge for when the AI names no job role: what each kind of office job usually looks after. */
+const LOOKS_AFTER: [string, string][] = [
+  ["finance", "invoice expense budget payment reimbursement tax payroll receipt audit"],
+  ["hr", "vacation holiday leave benefit onboarding hiring payroll probation pension"],
+  ["it", "laptop printer wifi vpn login software computer"],
+  ["legal", "contract nda agreement lawsuit gdpr trademark"],
+  ["office manager", "parking desk stationery cleaner courier visitor"],
+  ["purchasing", "supplier vendor"],
+];
+
+function titleWords(title: string): string[] {
+  // "IT" on its own is a department here, whatever its case.
+  return (title.replace(/\bit\b/gi, "IT").match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => words(w)[0] ?? w.toLowerCase());
+}
+
+/** True when `phrase` appears in the title, in order. */
+function has(title: string[], phrase: string[]): boolean {
+  return phrase.length > 0 && title.some((_, i) => phrase.every((w, j) => title[i + j] === w));
+}
+
+function sameJob(role: string[]): string[][] {
+  const telling = role.filter((w) => !TITLE_FILLER.has(w));
+  return SAME_JOB.map((group) => group.map(titleWords)).find((group) => group.some((p) => p.join(" ") === role.join(" ") || (telling.length > 0 && p.join(" ") === telling.join(" ")))) ?? [];
 }
 
 export function titleFits(title: string, role: string): boolean {
   const have = titleWords(title);
-  const wanted = [...titleWords(role)];
-  const phrases = [wanted.join(" "), ...(ROLE_ALIASES[wanted.join(" ")] ?? [])];
-  return phrases.some((phrase) => {
-    const all = phrase.split(" ").filter(Boolean);
-    const telling = all.filter((w) => !TITLE_FILLER.has(w));
-    // "chief executive" keeps its meaning only with the filler left in.
-    const need = telling.length > 0 ? telling : all.length > 1 ? all : [];
-    return need.length > 0 && need.every((w) => have.has(w));
-  });
+  const wanted = titleWords(role);
+  const telling = wanted.filter((w) => !TITLE_FILLER.has(w));
+  if (telling.length > 0 ? telling.every((w) => have.includes(w)) : wanted.length > 1 && has(have, wanted)) return true;
+  // "Vice President" isn't the president, and an assistant to the owner isn't the owner.
+  const boss = has(titleWords("ceo"), wanted) || sameJob(wanted).some((p) => p.join(" ") === "ceo");
+  if (boss && have.some((w) => ["vice", "assistant", "deputy", "product", "regional", "associate"].includes(w))) return false;
+  return sameJob(wanted).some((phrase) => has(have, phrase));
 }
 
-/** Match a name on a document to one person, or to nobody if it isn't clear. */
-export function findPerson(ref: PersonRef, people: Person[]): Person | undefined {
+/** Titles, brackets, "Last, First" and email addresses are ways of writing the same name. */
+function nameParts(name: string): string[] {
+  const plain = name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().trim()
+    .replace(/^@/, "").replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/@\S+\.\S+$/, " ")
+    .replace(/^\s*(?:dr|mr|mrs|ms|miss|mx|prof|professor|sir)\b\.?\s+/, "").replace(/['’]/g, "");
+  return plain.match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+export function sameName(a: string, b: string): boolean {
+  const [x, y] = [nameParts(a).sort().join(" "), nameParts(b).sort().join(" ")];
+  return x !== "" && x === y;
+}
+
+/** Match a name on a document to one person, or to nobody if it isn't clear. `left` is people who used to work here. */
+export function findPerson(ref: PersonRef, people: Person[], left: readonly string[] = []): Person | undefined {
   if (ref.slack_id) return people.find((p) => p.slackId === ref.slack_id);
-  const tidy = (s: string) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
-  const name = tidy(ref.name);
-  if (!name) return undefined;
-  const hits = people.filter((p) => tidy(p.name) === name);
-  return hits.length === 1 ? hits[0] : undefined;
+  const parts = nameParts(ref.name);
+  if (parts.length === 0) return undefined;
+  const first = parts.length === 1;
+  const fits = (name: string) => sameName(name, ref.name) || (first && nameParts(name)[0] === parts[0]);
+  const hits = people.filter((p) => fits(p.name));
+  // It may be the one who left who wrote it.
+  return hits.length === 1 && !left.some(fits) ? hits[0] : undefined;
+}
+
+/** Listings the question falls under. */
+export function listingsFor(listings: Listing[], about: { topic: string; question: string; keywords: string[] }): Listing[] {
+  const wide = wordSet(about.topic, about.question, ...about.keywords);
+  return listings.filter((l) => topicMatches(wide, { name: l.topic, keywords: l.keywords }));
 }
 
 interface Clue {
@@ -119,7 +171,6 @@ interface Clue {
 
 export function suggestPeople(input: RouteInput): RouteResult {
   const subject = wordSet(input.topic, ...input.keywords);
-  const wide = wordSet(input.topic, input.question, ...input.keywords);
   const clues = new Map<string, Clue[]>();
   const known = new Map(input.people.map((p) => [p.id, p]));
   const add = (id: string, points: number, reason = "") => {
@@ -131,18 +182,31 @@ export function suggestPeople(input: RouteInput): RouteResult {
     const need = Math.min(ROUTING.sameSubjectWords, subject.size, other.size);
     return need > 0 && shared(subject, other) >= need;
   };
-  const seen = new Set<string>();
+  /** Nearly all of this subject, and not only a couple of everyday words in it. */
+  const covered = (other: ReadonlySet<string>) => (subject.size > 0 ? shared(subject, other) / subject.size : 0);
+  const best = new Map<string, Clue>();
+  /** Told this asker it isn't one for them. Not offered again, not even as the fallback. */
+  const declined = new Set<string>();
   for (const event of input.past) {
     if (event.kind === "picked" && event.askerId !== input.askerId) continue;
+    if (!sameSubject(event.subject)) continue;
+    let clue: Clue;
+    if (event.kind === "not_me") {
+      if (covered(event.subject) >= ROUTING.sameSubjectPart) declined.add(event.personId);
+      clue = { points: POINTS.saidNotMe, reason: "" };
+    } else if (event.kind === "picked") {
+      clue = { points: POINTS.pickedBefore, reason: "You asked them about this before" };
+    } else {
+      if (input.now - (event.at ?? input.now) > ROUTING.answeredFadesDays * DAY) continue;
+      clue = covered(event.subject) >= ROUTING.expertPart ? { points: POINTS.answeredBefore, reason: "Answered something similar before" } : { points: POINTS.answeredNearby, reason: "Answered something close to this before" };
+    }
+    // Each kind counts once, at its strongest.
     const key = `${event.kind}:${event.personId}`;
-    if (seen.has(key) || !sameSubject(event.subject)) continue;
-    seen.add(key);
-    if (event.kind === "answered") add(event.personId, POINTS.answeredBefore, "Answered something similar before");
-    if (event.kind === "picked") add(event.personId, POINTS.pickedBefore, "You asked them about this before");
-    if (event.kind === "not_me") add(event.personId, POINTS.saidNotMe);
+    if (Math.abs(clue.points) > Math.abs(best.get(key)?.points ?? 0)) best.set(key, clue);
   }
+  for (const [key, clue] of best) add(key.slice(key.indexOf(":") + 1), clue.points, clue.reason);
 
-  const listings = input.listings.filter((l) => topicMatches(wide, { name: l.topic, keywords: l.keywords }));
+  const listings = listingsFor(input.listings, input);
   const listed = new Map<string, Clue>();
   for (const l of listings) {
     const decides = l.role === "decides";
@@ -155,12 +219,16 @@ export function suggestPeople(input: RouteInput): RouteResult {
   // Count each person once across all sources, at their best.
   const latest = input.sourcesDisagree ? newest(input.sources, input.now) : undefined;
   const onSources = new Map<string, Clue>();
+  const twins = new Set<string>();
   for (const source of input.sources) {
     const extra = source === latest ? POINTS.newestWhenDisagree : 0;
     const title = source.title;
     const mark = (ref: PersonRef, base: number, reason: string) => {
-      const person = findPerson(ref, input.people);
-      if (!person) return;
+      const person = findPerson(ref, input.people, input.leftNames);
+      if (!person) {
+        if (input.people.filter((p) => sameName(p.name, ref.name)).length > 1) twins.add(ref.name);
+        return;
+      }
       const points = (source.sounds_final ? base : POINTS.onUnsureSource) + extra;
       if (points > (onSources.get(person.id)?.points ?? 0)) onSources.set(person.id, { points, reason });
     };
@@ -178,6 +246,15 @@ export function suggestPeople(input: RouteInput): RouteResult {
     }
   });
 
+  // The topic's own words against job titles. It helps most when no role was suggested.
+  const jobs = LOOKS_AFTER.filter(([, things]) => things.split(" ").some((w) => subject.has(words(w)[0] ?? w))).map(([job]) => job);
+  for (const person of input.people) {
+    // It only brings someone in. It doesn't outweigh a real lead, or add to one.
+    if (clues.has(person.id)) continue;
+    const named = titleWords(person.title).some((w) => w.length > 2 && !TITLE_FILLER.has(w) && subject.has(w));
+    if (named || jobs.some((job) => titleFits(person.title, job))) add(person.id, POINTS.topicFitsTitle, `Is ${article(person.title)}`);
+  }
+
   const decides = new Set(listings.filter((l) => l.role === "decides").map((l) => l.personId));
   const ranked = [...clues]
     .map(([id, found]) => ({
@@ -185,9 +262,11 @@ export function suggestPeople(input: RouteInput): RouteResult {
       total: found.reduce((sum, c) => sum + c.points, 0),
       reason: found.reduce((a, b) => (b.points > a.points ? b : a)).reason,
     }))
-    .filter((r) => r.total > 0 && r.person.id !== input.askerId)
+    .filter((r) => r.total > 0 && r.person.id !== input.askerId && !declined.has(r.person.id))
     .sort(
       (a, b) =>
+        // Two answers need a decision, not another opinion.
+        (input.sourcesDisagree ? Number(decides.has(b.person.id)) - Number(decides.has(a.person.id)) : 0) ||
         b.total - a.total ||
         Number(decides.has(b.person.id)) - Number(decides.has(a.person.id)) ||
         (roleRank.get(a.person.id) ?? 9) - (roleRank.get(b.person.id) ?? 9) ||
@@ -210,7 +289,7 @@ export function suggestPeople(input: RouteInput): RouteResult {
     for (const r of free.slice(0, alone ? 1 : ROUTING.maxOffered)) {
       people.push({ personId: r.person.id, name: r.person.name, title: r.person.title, reason: r.reason, guess: false });
     }
-  } else if (input.fallbackId && input.fallbackId !== input.askerId) {
+  } else if (input.fallbackId && input.fallbackId !== input.askerId && !declined.has(input.fallbackId)) {
     const person = known.get(input.fallbackId);
     if (person && input.availability(person.id).ok) {
       people.push({
@@ -225,6 +304,7 @@ export function suggestPeople(input: RouteInput): RouteResult {
 
   const notes: string[] = [];
   if (input.sourcesDisagree && decides.size === 0) notes.push(NO_OWNER);
+  if (twins.size > 0) notes.push("More than one person here has the same name as someone on a source, so I couldn't tell which one it was.");
   return { people, unavailable, notes };
 }
 

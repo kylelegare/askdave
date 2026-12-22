@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { readable } from "../sim/world.ts";
 import { QUESTIONS } from "../sim/fixtures/questions.ts";
 import { request } from "../sim/world.ts";
-import { Live, URL_BASE } from "./live.ts";
+import { consentPage } from "../auth/pages.ts";
+import { Live, URL_BASE, type SlackRequest } from "./live.ts";
 
 /** One run of the real Worker, start to finish. Tests share it and go in order. */
 let live: Live;
@@ -120,9 +121,10 @@ describe("the party scene, for real", () => {
 describe("an older app, and Slack's side", () => {
   // Working hours depend on the real clock here, so give Linda a time zone where it's mid-morning.
   // At weekends nothing sends, so those runs stop at "scheduled".
-  const weekend = [0, 6].includes(new Date().getUTCDay());
+  const today = new Date();
+  const weekend = [0, 6].includes(today.getUTCDay()) || ["12-25", "01-01"].includes(today.toISOString().slice(5, 10));
   let id = "";
-  let dm: { method: string; body: Record<string, unknown> };
+  let dm: SlackRequest;
 
   test("ask, and Linda gets it", async () => {
     const offset = 11 - new Date().getUTCHours();
@@ -138,12 +140,12 @@ describe("an older app, and Slack's side", () => {
   });
 
   test.skipIf(weekend)("the Reply button opens a box straight away, and her answer is saved once", async () => {
-    const button = (dm.body["blocks"] as any[]).find((b) => b.type === "actions").elements[0];
+    const button = (dm.body["blocks"] as any[]).flatMap((b) => b.elements ?? []).find((e) => e.action_id === "q_reply");
     await live.action({ type: "block_actions", user: { id: "U0LINDA" }, trigger_id: "t1", actions: [button] });
     expect(live.slack.at(-1)).toMatchObject({ method: "views.open", body: { trigger_id: "t1" } });
     const thread = await live.until(() => live.slack.find((s) => s.method === "views.publish" && s.body["user_id"] === "U0LINDA"));
     expect(thread).toBeTruthy();
-    const event = { type: "message", channel: "D0LINDA", channel_type: "im", user: "U0LINDA", text: "$3,500. And no karaoke this year.", ts: "18.1" };
+    const event = { type: "message", channel: "D0LINDA", channel_type: "im", user: "U0LINDA", text: "$3,500. And no karaoke this year.", ts: "18.1", thread_ts: dm.ts };
     for (let i = 0; i < 3; i++) expect((await live.event(event, "EvSame")).status).toBe(200);
     expect((await live.oldTool(kyle, "check_reply", { question_id: id })).data).toMatchObject({ status: "waiting", tell_user: expect.stringContaining("replying now") });
   });
@@ -217,4 +219,30 @@ test("missing settings are named in the logs and not to the world", async () => 
   expect(got.status).toBe(503);
   expect(await got.text()).not.toContain("STATE_KEY");
   await broken.mf.dispose();
+}, 60_000);
+
+test("a huge request that doesn't declare its size is refused before it's all read", async () => {
+  const live = await Live.start();
+  for (const path of ["/slack/events", "/oauth/register"]) {
+    let sent = 0;
+    const chunk = new Uint8Array(1_000_000).fill(97);
+    const body = new ReadableStream({ pull: (c) => (sent >= 40 ? c.close() : (sent++, c.enqueue(chunk))) });
+    // Hanging up while we're still sending is a refusal too.
+    const status = await live.mf.dispatchFetch(URL_BASE + path, { method: "POST", body, duplex: "half", headers: { "content-type": "application/json" } } as never).then((r) => r.status, () => "hung up");
+    expect([413, "hung up"]).toContain(status);
+    expect(sent).toBeLessThan(40);
+  }
+  await live.mf.dispose();
+}, 60_000);
+
+test("an app known by its web address gets the same warning about its name", async () => {
+  const page = await consentPage({ clientName: "Claude by Anthropic", clientDomain: "claude-login.example", redirectHost: "claude-login.example", redirectIsLoopback: false } as never, "h", new Headers()).text();
+  expect(page).toContain("Nobody has checked it");
+});
+
+test("a closed date that can't be read stops setup", async () => {
+  const live = await Live.start();
+  expect(await (await live.operator("setup", { ...TOPICS, closed: ["Christmas"] })).json()).toMatchObject({ ok: false, problem: expect.stringContaining("Christmas") });
+  expect(await (await live.operator("setup", { ...TOPICS, closed: ["12-25", "2026-12-24 to 2027-01-01"] })).json()).toMatchObject({ ok: true });
+  await live.mf.dispose();
 }, 60_000);

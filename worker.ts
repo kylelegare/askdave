@@ -107,6 +107,32 @@ function oauth(env: Env): OAuthProvider<Env> {
   }));
 }
 
+/** Stop reading once it's too big, whatever size it said it was. */
+async function cap(request: Request, max: number): Promise<Request | undefined> {
+  if (Number(request.headers.get("content-length") ?? 0) > max) return undefined;
+  if (!request.body) return request;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = (request.body as ReadableStream<Uint8Array>).getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.length;
+  }
+  return new Request(request, { body });
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const bad = badSettings(env);
@@ -115,10 +141,12 @@ export default {
       return new Response("Ask Dave isn't set up yet. The missing settings are named in the logs.", { status: 503 });
     }
     const { pathname } = new URL(request.url);
-    if (pathname.startsWith("/oauth/") || pathname === "/operator") {
-      if (Number(request.headers.get("content-length") ?? 0) > 64_000) return new Response("Too big", { status: 413 });
+    const small = pathname.startsWith("/oauth/") || pathname === "/operator";
+    const capped = await cap(request, small ? 64_000 : 1_000_000);
+    if (!capped) return new Response("Too big", { status: 413 });
+    if (small) {
       if (env.RATE && !(await env.RATE.limit({ key: `address:${request.headers.get("cf-connecting-ip") ?? ""}` })).success) return tooFast();
     }
-    return oauth(env).fetch(request, env, ctx);
+    return oauth(env).fetch(capped, env, ctx);
   },
 } satisfies ExportedHandler<Env>;

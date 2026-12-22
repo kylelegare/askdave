@@ -107,7 +107,7 @@ describe("trouble", () => {
     expect(status(result.question_id).status).toBe("expired");
   });
 
-  test.each([["It depends"], ["which party?"], ["Probably 30 days, check with Priya"]])("%s goes back word for word", async (words) => {
+  test.each([["It depends"], ["Probably 30 days, check with Priya"]])("%s goes back word for word", async (words) => {
     const { result } = w.ask("U0KYLE", q(1));
     await w.settle();
     w.types("U0LINDA", words, w.lastTo("U0LINDA"));
@@ -277,7 +277,7 @@ test("all nine questions come back with the right person's words", async () => {
     await world.settle();
     world.types(right.person_id, head.says, world.lastTo(right.person_id));
     await world.pass(minutes(3));
-    const got = world.company.checkReply("U0KYLE", result.question_id) as { answer: { exact_words: string } };
+    const got = world.company.checkReply("U0KYLE", result.question_id) as unknown as { answer: { exact_words: string } };
     for (const must of head.must) expect(got.answer.exact_words).toContain(must);
   }
 });

@@ -28,13 +28,15 @@ describe("the party scene", () => {
     const dm = w.lastTo(LINDA);
     expect(dm.text).toBe(
       [
-        "You've been identified as someone who knows things. Sorry about that. At most three a day, never outside 9 to 5 on weekdays, and you can turn me off in my Home tab.",
+        "You've been identified as someone who knows things. Sorry about that. I'm a bot that finds the coworker who'd know. Kyle and Kyle's AI app will get your reply, word for word. Nobody else will, unless you say so.",
+        "At most three a day, never outside 9 to 5 on weekdays.",
+        "[Don't ask me things]",
         "Kyle is asking about holiday party budget and found two answers that don't match.",
         "Holiday party plan, 1 Dec: Budget is $5,000",
         "#holiday-party thread, 9 Dec: We're at $3,500 now",
         "What's the holiday party budget?",
         "[Reply] [Not me] [Ask someone else]",
-        "Asking you because you wrote something this came from. Sent by @U0KYLE using Ask Dave. You can also just type your answer here.",
+        "Asking you because you wrote something this came from. Sent by @U0KYLE using Ask Dave. Reply in this thread. It goes to them and their AI app, word for word.",
       ].join("\n"),
     );
 
@@ -48,16 +50,18 @@ describe("the party scene", () => {
       status: "answered",
       answer: { exact_words: "$3,500. And no karaoke this year.", said_by: "Linda Okafor", say_it_like: "That's what Linda said today." },
     });
-    expect(dm.text).toContain("Answered. Kyle has it.");
+    expect(dm.text).toContain("Answered. Kyle has it, word for word.");
     expect(dm.text).not.toContain("[Reply]");
 
     // Nobody else sees it until she says so.
     expect(w.company.check(SAM, request(q(1))).saved_answers).toEqual([]);
-    const reuse = w.lastTo(LINDA);
-    expect(reuse.text).toContain("their AI assistant can read it");
-    w.clicks(LINDA, reuse, "Yes, anyone here");
+    // She's asked in the message she already has, and sees exactly what they'd see.
+    expect(w.dmsTo(LINDA)).toHaveLength(1);
+    expect(dm.text).toContain("Linda Okafor was asked: What's the holiday party budget?\n$3,500. And no karaoke this year.");
+    w.clicks(LINDA, dm, "Yes, anyone here");
     await w.settle();
-    expect(reuse.text).not.toContain("[Yes");
+    expect(dm.text).not.toContain("[Yes");
+    expect(dm.text).toContain("Anyone here can see this one");
 
     await w.pass(3 * DAY);
     const later = w.company.check(SAM, request(q(1)));
@@ -209,11 +213,12 @@ describe("replying", () => {
     w.event({ type: "message", subtype: "message_deleted", channel: dm.channel, channel_type: "im", ts: "2", deleted_ts: oops, previous_message: { user: LINDA, ts: oops } });
     await w.pass(minutes(2));
     expect(w.company.checkReply(KYLE, result.question_id)).toMatchObject({ answer: { exact_words: "$3,500\nno karaoke" } });
-    // Too late: she's told where to change it, once.
+    // Never too late: it's added, and Kyle hears what changed.
     w.types(LINDA, "actually $4,000", dm);
-    w.types(LINDA, "hello?", dm);
-    await w.settle();
-    expect(w.dmsTo(LINDA).filter((d) => d.text.includes("already been dealt with"))).toHaveLength(1);
+    await w.pass(minutes(3));
+    expect(w.company.checkReply(KYLE, result.question_id)).toMatchObject({ answer: { exact_words: "$3,500\nno karaoke\nactually $4,000" } });
+    expect(w.lastTo(KYLE).text).toContain("Linda added to their answer");
+    expect(w.lastTo(KYLE).text).toContain("Before, it said: $3,500");
   });
   test("a chatty person still gets delivered within ten minutes", async () => {
     const { result } = w.ask(KYLE, q(1));
@@ -225,21 +230,29 @@ describe("replying", () => {
     }
     expect(w.company.checkReply(KYLE, result.question_id)).toMatchObject({ status: "answered" });
   });
-  test("typing next to the question works when there's only one", async () => {
+  test("typing next to the question takes one tap, even when there's only one", async () => {
     const one = w.ask(KYLE, q(1));
     await w.settle();
     w.types(LINDA, "$3,500");
     await w.pass(minutes(3));
+    expect(w.company.checkReply(KYLE, one.result.question_id)).toMatchObject({ status: "waiting" });
+    expect(w.lastTo(LINDA).text).toContain("Send this to Kyle, about “What's the holiday party budget?”?");
+    w.clicks(LINDA, w.lastTo(LINDA), "Yes, send it");
+    await w.pass(minutes(3));
     expect(w.company.checkReply(KYLE, one.result.question_id)).toMatchObject({ status: "answered" });
-    w.types(LINDA, "anyone there?");
+    w.types(NOBLE, "anyone there?");
     await w.settle();
-    expect(w.lastTo(LINDA).text).toContain("I'm not Dave. I'm looking for Dave.");
+    expect(w.lastTo(NOBLE).text).toContain("I'm not Dave. I'm looking for Dave.");
     w.ask(KYLE, q(5));
     w.ask(SAM, q(5));
     await w.settle();
     w.types(LINDA, "4");
     await w.settle();
-    expect(w.lastTo(LINDA).text).toContain("more than one question");
+    expect(w.lastTo(LINDA).text).toContain("Which question is this for?");
+    w.clicks(LINDA, w.lastTo(LINDA), "1. Send to Kyle");
+    await w.pass(minutes(3));
+    expect(w.lastTo(KYLE).text).toMatch(/parking[\s\S]*4/);
+    expect(w.dmsTo(SAM)).toHaveLength(0);
   });
   test("the Reply box, and I don't know", async () => {
     const { result } = w.ask(KYLE, q(1));
@@ -277,7 +290,7 @@ describe("the person's own controls", () => {
     await w.settle();
     return { id: result.question_id, answer: w.company.home(LINDA)!.answers[0]!.id };
   }
-  test("edit keeps history, delete removes all of it", async () => {
+  test("edit keeps history and tells the asker, delete removes all of it", async () => {
     const { id, answer } = await answered(true);
     expect(w.company.editAnswer(SAM, answer, "9")).toBe("gone");
     expect(w.company.editAnswer(LINDA, answer, "4, and spot 2 is Marg's")).toBe("ok");
@@ -285,11 +298,15 @@ describe("the person's own controls", () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ exact_words: "4, and spot 2 is Marg's" });
     expect(w.db.dump()).toContain("4 now");
+    await w.settle();
+    expect(w.lastTo(KYLE).text).toContain("Linda changed their answer");
     const current = w.company.home(LINDA)!.answers[0]!.id;
     expect(w.company.deleteAnswer(SAM, current)).toBe(false);
     expect(w.company.deleteAnswer(LINDA, current)).toBe(true);
     expect(w.db.dump()).not.toContain("4 now");
     expect(w.db.dump()).not.toContain("spot 2 is Marg");
+    await w.settle();
+    expect(JSON.stringify(w.dms)).not.toContain("spot 2 is Marg");
     expect(w.company.checkReply(KYLE, id)).toMatchObject({ tell_user: expect.stringContaining("since been deleted") });
   });
   test("a private answer doesn't leak through routing or search", async () => {

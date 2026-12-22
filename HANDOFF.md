@@ -6,13 +6,14 @@ Ask Dave is built as far as it can be without real accounts. The next steps are 
 
 With Node 22.18 or later: `npm install`, then `npm test`, then `npm run sim`. The simulation writes `sim/report.md`, with every question, who was picked and why.
 
-Built: checking an answer, suggesting who to ask, asking on Slack after a yes, working hours and limits, "not me", passing it on, reminders, editing, sharing and deleting answers, saved answers, Sign in with Slack, an off switch, full deletion and the website.
+Built: checking an answer, suggesting who to ask, asking on Slack after a yes, working hours and limits, "not me", passing it on, one question back, reminders, editing, sharing and deleting answers, saved answers, Sign in with Slack, an off switch, full deletion and the website.
 
 ## What doesn't
 
 - **It has never met real Slack, Cloudflare, ChatGPT or the Claude app.** Tests use stand-ins I wrote from the documentation, so expect small surprises on day one.
 - **We don't know if ChatGPT or the Claude app will call it on their own.** Claude's model does, in a test outside the app. The stub test below checks the apps.
-- **It can miss the person who decides.** When the only sources were rumours, it suggested the people who'd heard them, and never the CEO who knew.
+- **It can miss the person who decides.** When the only sources were rumours, real Claude suggested the people who'd heard them, and never the CEO who knew. The AI is now told to include whoever decides, but that hasn't been tried with a real AI since.
+- **It can misread a reply.** "Sec, in a meeting" and "ask Marg" are held back and she's asked what she meant. That's done by matching phrases, so it will miss some and query some real answers. Nothing is thrown away.
 - **In apps that can't show our form, probably including ChatGPT, the server can't prove the person said yes.** It relies on the app's own confirmation and the AI's honesty.
 - **One Slack workspace only.** There's no public install, invite codes, admin screens or export.
 - **The website promises things that don't exist yet.** Before anyone outside sees it, fix: `/install`, adding people and exporting from the Home tab, and the privacy page's wording on Slack keys, which are Cloudflare secrets and not in our database. It also says we keep the AI's draft. We don't. We do keep topic words and sign-in records, which it should mention.
@@ -22,28 +23,31 @@ Built: checking an answer, suggesting who to ask, asking on Slack after a yes, w
 
 | Check | Result |
 | --- | --- |
-| Automated tests | 173 of 173 pass |
+| Automated tests | 240 of 240 pass |
 | Right verdict, 20 made-up company questions | 20 of 20 |
 | Right person in the top three, 9 questions that needed one | 9 of 9 |
-| The same, when the AI doesn't suggest job roles | **6 of 9** |
+| The same, when the AI doesn't suggest job roles | **7 of 9** |
+| Right person in the top three, on the reviewers' second made-up company | **19 of 22**, or 12 of 22 without job roles |
 | Nobody suggested when nobody knows | Yes |
 | Real Claude checked company questions by itself | 20 of 20, and 14 of 15 in a harder round |
 | Real Claude left general questions alone | 12 of 12 |
 | Real Claude reached the right person and brought the answer back | **8 of 9** |
 | Messages sent without a yes | 0 |
 
-The rows about made-up questions had no AI in them, so read those as "the rules work as designed". The real Claude rows are in `docs/AI-TEST.md`, with the misses and what they can't tell us. A separate security review found 19 problems, 3 of them serious. All were changed, but nobody independent has checked the fixes. See `docs/SECURITY-REVIEW.md`.
+The rows about made-up questions had no AI in them, so read those as "the rules work as designed". The real Claude rows are in `docs/AI-TEST.md`, with the misses and what they can't tell us. They were run before the changes below.
+
+A security review found 19 problems. Then three reviewers who didn't write the code tried to break it, and found eight things that had to be fixed first, plus smaller ones. All but the ones listed in `docs/SECURITY-REVIEW.md` were changed. The fixes have their own tests, and **are still to be attacked again by someone else**.
 
 ## Ten decisions you might disagree with
 
 1. It serves one workspace until the trial is over. Other companies come after.
 2. You run setup, the off switch and deletion from a terminal. There's no admin screen.
-3. Email addresses aren't collected, so people are matched by Slack ID or exact name.
+3. Email addresses aren't collected, so people are matched by Slack ID or name.
 4. If Slack doesn't confirm a question arrived, it's never sent again. The asker is told.
-5. A saved answer newer than every document counts as solid.
+5. A saved answer newer than every document counts as solid. On a careful topic, only if it came from the person who decides. If sources disagree, only from them or someone on the newest source.
 6. Pricing, legal, HR and security need two recent, agreeing sources, unless you put your own `strictTopics` list in `company.json`, which replaces ours.
 7. Answers are private to the asker unless the person who answered chooses to share.
-8. Late answers still count, even after the question expired.
+8. Late answers and corrections still count, and the asker is told what changed. Anything typed outside a question's thread needs a tap before it goes anywhere.
 9. Nobody is told that a coworker has a similar question waiting.
 10. Requests for passwords are refused and not recorded.
 
@@ -70,7 +74,7 @@ The rest are in `DECISIONS.md`.
    ```
 
 6. **Deploy again** with `npm run deploy`. In the Slack app's Event Subscriptions, press Retry if the address isn't verified.
-7. **Say who your Daves are.** Copy `company.example.json` to `company.json` and use names exactly as they appear in Slack. Then:
+7. **Say who your Daves are.** Copy `company.example.json` to `company.json` and use names as they appear in Slack. `closed` lists the days nobody should be messaged, such as `"2026-12-24 to 2027-01-01"`. It replaces our two, 25 December and 1 January. Then:
 
    ```
    export ASKDAVE_URL=https://your-address ASKDAVE_OPERATOR_KEY=your-operator-key
@@ -83,7 +87,7 @@ The rest are in `DECISIONS.md`.
 
    > For questions about our company, including people, policies, budgets, pricing, customers, systems and projects, check your answer with Ask Dave before replying. If it says the answer is shaky or missing, tell the user why and offer to ask the person it suggests. Never contact anyone without the user's yes.
 
-`npm run operator -- off` stops everything at once. `delete-everything --yes` can't be undone.
+`npm run operator -- off` stops all messages at once. People can still delete their answers and sign out. Anything they type while it's off is lost. `delete-everything --yes` can't be undone.
 
 ## What to try first with real people
 

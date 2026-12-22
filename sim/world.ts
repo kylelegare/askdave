@@ -109,7 +109,7 @@ export class World {
   clicks(person: string, dm: Dm, label: string): InteractionResult {
     for (const block of dm.blocks as { type: string; elements?: { text?: { text: string }; action_id: string; value: string }[] }[]) {
       const hit = block.type === "actions" && block.elements?.find((e) => e.text?.text === label);
-      if (hit) return handleInteraction(this.company, { type: "block_actions", user: { id: person }, actions: [{ action_id: hit.action_id, value: hit.value }] });
+      if (hit) return handleInteraction(this.company, { type: "block_actions", user: { id: person }, container: { type: "message" }, actions: [{ action_id: hit.action_id, value: hit.value }] });
     }
     throw new Error(`No “${label}” button in: ${dm.text}`);
   }
@@ -134,7 +134,7 @@ export class World {
   }
 
   questionsTo(person: string): Dm[] {
-    return this.dmsTo(person).filter((d) => d.text.includes("Sent by") || d.text.includes("Answered.") );
+    return this.dmsTo(person).filter((d) => d.text.includes("Sent by") || d.text.includes("Answered."));
   }
 
   /** Ask, with the yes already given. */

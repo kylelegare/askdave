@@ -1,6 +1,6 @@
 import { splitQuestion } from "../core/words.ts";
 import type { Company, Member } from "../store/company.ts";
-import { editModal, notMeModal, otherModal, replyModal, type Json } from "./render.ts";
+import { backModal, editModal, notMeModal, otherModal, replyModal, type Json } from "./render.ts";
 import { fromSlack } from "./text.ts";
 
 /** What Slack tells us, turned into calls on the company. Signatures are checked before this. */
@@ -47,7 +47,7 @@ export function awayUntil(profile: SlackUser["profile"]): number | undefined {
   const until = (profile?.status_expiration ?? 0) * 1000;
   if (!until) return undefined;
   const away = /palm_tree|beach|airplane|desert_island|face_with_thermometer|baby_bottle|no_entry/.test(profile?.status_emoji ?? "") ||
-    /\b(away|vacation|holiday|ooo|out of (the )?office|on leave|parental|sick|off today|pto|back (on|in|next))\b/i.test(profile?.status_text ?? "");
+    /\b(away|vacation|holiday|ooo|out of (the )?office|on leave|(mat|pat|maternity|paternity|parental|bereavement|annual) leave|parental|sick|(off|out) (today|this|until|till)|pto|back (on|in|next|mon|tue|wed|thu|fri)\w*)\b/i.test(profile?.status_text ?? "");
   return away ? until : undefined;
 }
 
@@ -108,6 +108,8 @@ export interface Interaction {
   type: string;
   user: { id: string };
   trigger_id?: string;
+  /** Where the button was: a message, or the Home tab. */
+  container?: { type: string };
   actions?: { action_id: string; value?: string }[];
   view?: { callback_id: string; private_metadata: string; state: { values: Record<string, Record<string, { value?: string | null; selected_user?: string | null; selected_options?: { value: string }[] }>> } };
 }
@@ -119,14 +121,28 @@ export interface InteractionResult {
 }
 
 export function handleInteraction(company: Company, payload: Interaction): InteractionResult {
-  if (company.status !== "active") return {};
+  const off = company.status === "off";
+  if (company.status !== "active" && !off) return {};
   if (payload.type === "block_actions") {
     const action = payload.actions?.[0];
-    return action ? handleButton(company, payload.user.id, action.action_id, action.value ?? "") : {};
+    // Being switched off stops questions. It doesn't stop anyone taking something back.
+    if (off && !ALWAYS.has(action?.action_id ?? "")) return {};
+    if (!action) return {};
+    const result = handleButton(company, payload.user.id, action.action_id, action.value ?? "");
+    // The Home tab shows the change. A message doesn't, so say it happened.
+    if (payload.container?.type === "message" && (action.action_id === "me_pause" || action.action_id === "me_opt_out")) company.confirmQuiet(payload.user.id);
+    return result;
+  }
+  if (payload.type === "view_submission" && payload.view && off) {
+    const block = Object.keys(payload.view.state.values)[0];
+    return block ? { respond: { response_action: "errors", errors: { [block]: "Ask Dave is switched off right now, so this hasn't been sent or saved. Try again later." } } } : {};
   }
   if (payload.type === "view_submission" && payload.view) return handleSubmit(company, payload.user.id, payload.view);
   return {};
 }
+
+/** People's own controls. These work even while the company is switched off. */
+const ALWAYS = new Set(["ans_delete", "ans_private", "reuse_no", "me_pause", "me_resume", "me_opt_out", "me_opt_in", "me_sign_out"]);
 
 function handleButton(company: Company, user: string, action: string, ref: string): InteractionResult {
   switch (action) {
@@ -135,9 +151,27 @@ function handleButton(company: Company, user: string, action: string, ref: strin
     case "q_other": {
       const ask = company.ask(ref);
       // An old button, or someone else's.
-      if (!ask || !company.canAnswer(user, ref)) return {};
+      if (!ask || !company.canAnswer(user, ref) || (action !== "q_reply" && !company.isWaitingOn(user, ref))) return {};
       if (action === "q_reply") return { open: replyModal(ref, splitQuestion(ask.message).question) };
       return { open: action === "q_not_me" ? notMeModal(ref) : otherModal(ref) };
+    }
+    case "held_send":
+    case "held_drop":
+    case "held_back":
+      company.heldChoice(user, ref, action === "held_send" ? "send" : action === "held_drop" ? "drop" : "back");
+      return {};
+    case "held_pass": {
+      const [askId, to] = ref.split(":") as [string, string?];
+      const problem = to && company.passOn(user, askId, to);
+      // The people picker says why, and lets them choose someone else.
+      return problem && company.isWaitingOn(user, askId) ? { open: otherModal(askId, problem) } : {};
+    }
+    case "loose_drop":
+      company.looseChoice(user, ref, undefined);
+      return {};
+    case "back_reply": {
+      const back = company.mayAnswerBack(user, ref);
+      return back ? { open: backModal(ref, back.text) } : {};
     }
     case "reuse_yes":
     case "reuse_no":
@@ -165,8 +199,13 @@ function handleButton(company: Company, user: string, action: string, ref: strin
     case "me_sign_out":
       company.signOutEverywhere(user);
       return {};
-    default:
+    default: {
+      // Slack needs a different action_id for each button in a row, so these end in a number.
+      if (!action.startsWith("loose_send_")) return {};
+      const [looseId, askId] = ref.split(":") as [string, string?];
+      if (askId) company.looseChoice(user, looseId, askId);
       return {};
+    }
   }
 }
 
@@ -174,7 +213,7 @@ function handleSubmit(company: Company, user: string, view: NonNullable<Interact
   const id = view.private_metadata;
   const field = (block: string) => view.state.values[block]?.["v"];
   const error = (block: string, text: string): InteractionResult => ({ respond: { response_action: "errors", errors: { [block]: text } } });
-  const closed = "This question's already been dealt with.";
+  const closed = "This question's already been dealt with, or called off.";
   const secret = "That looks like a password, key, code or card number, so I can't pass it on or save it. Tell them in person instead.";
   switch (view.callback_id) {
     case "reply": {
@@ -183,7 +222,11 @@ function handleSubmit(company: Company, user: string, view: NonNullable<Interact
         if (!field("dunno")?.selected_options?.length) return error("answer", "Type an answer, or tick “I don't know”.");
         return company.decline(user, id, "dont_know") ? {} : error("answer", closed);
       }
-      const result = company.reply(user, id, { ts: `modal-${company.newId()}`, text }, { quietly: true });
+      const result = company.reply(user, id, { ts: `modal-${company.newId()}`, text }, { boxed: true });
+      return result === "ok" ? {} : error("answer", result === "secret" ? secret : closed);
+    }
+    case "back": {
+      const result = company.answerBack(user, id, field("answer")?.value ?? "");
       return result === "ok" ? {} : error("answer", result === "secret" ? secret : closed);
     }
     case "not_me": {

@@ -40,14 +40,37 @@ describe("when to ask", () => {
   test("strict topics go stale sooner and need two", () => {
     expect(check([src({ date: "2026-05-01" }), src({ date: "2026-05-01" })], { strict: true }).rule).toBe("stale");
     expect(check([src()], { strict: true }).rule).toBe("strict_needs_two");
-    expect(check([src(), src()], { strict: true }).verdict).toBe("solid");
+    expect(check([src(), src({ title: "Another" })], { strict: true }).verdict).toBe("solid");
+    // The same document twice is one source.
+    expect(check([src(), src()], { strict: true }).rule).toBe("strict_needs_two");
   });
   test("a fresh saved answer beats older documents, but not newer ones, and not once stale", () => {
     const at = NOW - DAY;
-    const two = [src(), src({ says: "y" })];
-    expect(check(two, { sourcesDisagree: true, savedAnswer: { at, staleAt: at + 90 * DAY } }).rule).toBe("saved_answer");
-    expect(check([src({ date: "2026-12-21" })], { sourcesDisagree: true, savedAnswer: { at, staleAt: at + 90 * DAY } }).verdict).toBe("shaky");
-    expect(check(two, { sourcesDisagree: true, savedAnswer: { at: NOW - 100 * DAY, staleAt: NOW - 10 * DAY } }).verdict).toBe("shaky");
+    const saved = (over = {}) => ({ savedAnswer: { at, staleAt: at + 90 * DAY, unsure: false, decides: false, involved: false, ...over } });
+    const old = [src({ date: "2024-01-01" })];
+    expect(check(old, saved()).rule).toBe("saved_answer");
+    expect(check([], saved()).verdict).toBe("solid");
+    // Dates have no time on them, so the same day isn't older.
+    for (const date of ["2026-12-20", "2026-12-21"]) expect(check([src({ date, sounds_final: false })], saved()).verdict).toBe("shaky");
+    expect(check(old, saved({ staleAt: NOW - 1 })).verdict).toBe("shaky");
+    expect(check(old, saved({ unsure: true })).verdict).toBe("shaky");
+    expect(check([], saved({ unsure: true })).verdict).toBe("shaky");
+  });
+  test("one coworker's word doesn't settle a disagreement or a careful topic, unless they're the one who decides", () => {
+    const at = NOW - DAY;
+    const said = (decides: boolean, involved = false) => ({ savedAnswer: { at, staleAt: at + 90 * DAY, unsure: false, decides, involved } });
+    const two = [src(), src({ title: "Another", says: "y" })];
+    for (const over of [{ sourcesDisagree: true }, { strict: true }]) {
+      expect(check(two, { ...over, ...said(false) })).toMatchObject({ verdict: "shaky", rule: "newer_saved_answer" });
+      expect(check(two, { ...over, ...said(true) }).rule).toBe("saved_answer");
+    }
+    // Being on the newest source settles a disagreement, but never a careful topic.
+    expect(check(two, { sourcesDisagree: true, ...said(false, true) }).rule).toBe("saved_answer");
+    expect(check(two, { sourcesDisagree: true, strict: true, ...said(false, true) }).verdict).toBe("shaky");
+  });
+  test("a newer doubt unsettles an older firm source", () => {
+    expect(check([src(), src({ title: "#ops", date: "2026-12-10", sounds_final: false })]).verdict).toBe("shaky");
+    expect(check([src(), src({ title: "#ops", date: "2026-11-10", sounds_final: false })]).verdict).toBe("solid");
   });
   test("anything going to a customer is strict", () => {
     expect(isStrict({ topic: "opening hours", keywords: [], question: "", goesToCustomer: true }, [])).toBe(true);
@@ -86,7 +109,7 @@ describe("who to ask", () => {
     expect(got.people).toEqual([]);
   });
   test("the fallback is labelled a guess", () => {
-    const got = route({ ...QUESTIONS[6]!, roles: [] }, { fallbackId: "U0LINDA" });
+    const got = route({ ...QUESTIONS[6]!, topic: "summer picnic", keywords: [], roles: [] }, { fallbackId: "U0LINDA" });
     expect(got.people).toMatchObject([{ personId: "U0LINDA", guess: true }]);
   });
   test("'not me' counts against someone", () => {
@@ -171,8 +194,9 @@ describe("safety", () => {
   ])("lets %s through", (text) => {
     expect(findSecret(text)).toBeUndefined();
   });
-  test("a known false alarm: any code followed by digits is held back", () => {
-    expect(findSecret("Area code is 416")).toBe("password");
+  test("everyday codes aren't secrets, but one nobody can place is", () => {
+    for (const t of ["Area code is 416", "The cost code is 62100", "cost code: 6120", "use GL code 6120", "Zip code is 90210", "The department code is 4410"]) expect(findSecret(t)).toBeUndefined();
+    for (const t of ["the code is 4410", "door code: 4410", "alarm code 4821", "Password - Summer2026!", "wifi pass is Summer2026!", "login: admin / Summer2026!"]) expect(findSecret(t)).toBe("password");
   });
   test("channel pings", () => {
     expect(hasBroadcast("hey @channel")).toBe(true);

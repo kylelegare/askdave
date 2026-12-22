@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { DAY, HOUR } from "../core/config.ts";
+import { isClosedEntry } from "../core/hours.ts";
 import type { Env } from "../env.ts";
 import type { Answer, AskInput, Preview } from "../mcp/server.ts";
 import { SlackClient } from "../slack/client.ts";
@@ -42,6 +43,8 @@ export interface OperatorSettings {
   topics?: { person: string; topic: string; keywords?: string[]; role: "knows" | "decides" }[];
   strictTopics?: { name: string; keywords?: string[] }[];
   fallback?: string;
+  /** Days nobody is messaged: "12-25", "2026-12-24" or "2026-12-24 to 2027-01-01". */
+  closed?: string[];
   installedBy?: string;
 }
 
@@ -151,10 +154,11 @@ export class CompanyObject extends DurableObject<Env> {
   private async sync(): Promise<void> {
     const teamId = this.company.company?.teamId;
     if (!teamId) return;
+    const asked = Date.now();
     const users = await this.slack.users();
     // We may have been wiped while Slack was answering.
     if (this.company.company?.teamId !== teamId || this.company.status === "removed") return;
-    this.company.saveMembers(users.map((u) => toMember(u, teamId)));
+    this.company.saveMembers(users.map((u) => toMember(u, teamId)), asked);
   }
 
   // ------------------------------------------------------------- operator
@@ -175,6 +179,7 @@ export class CompanyObject extends DurableObject<Env> {
         if (typeof team === "string") return { ok: false, problem: team };
         if (team.teamId !== this.env.SLACK_TEAM_ID) return { ok: false, problem: "SLACK_BOT_TOKEN belongs to a different workspace than SLACK_TEAM_ID." };
         if (team.enterprise) return { ok: false, problem: "This workspace is part of a Slack Enterprise organization, which Ask Dave doesn't support." };
+        const asked = Date.now();
         const users = await this.slack.users().catch((e: Error) => e.message);
         if (typeof users === "string") return { ok: false, problem: users };
         // Work out the whole file before changing anything.
@@ -188,10 +193,11 @@ export class CompanyObject extends DurableObject<Env> {
         const listings = (settings.topics ?? []).map((t) => ({ slackId: find(t.person), topic: t.topic, keywords: t.keywords ?? [], role: t.role }));
         const fallback = settings.fallback ? find(settings.fallback) : "";
         const installedBy = settings.installedBy ? find(settings.installedBy) : undefined;
+        for (const day of settings.closed ?? []) if (!isClosedEntry(day)) problems.push(`I can't read the closed date “${day}”. Use 12-25 for every year, 2026-12-24 for one day, or 2026-12-24 to 2027-01-01.`);
         if (problems.length > 0) return { ok: false, problem: problems.join(" ") };
         company.install(team.teamId, team.name);
-        company.saveMembers(members);
-        company.configure({ listings, fallback, ...(settings.strictTopics ? { strictTopics: settings.strictTopics.map((t) => ({ name: t.name, keywords: t.keywords ?? [] })) } : {}) });
+        company.saveMembers(members, asked);
+        company.configure({ listings, fallback, ...(settings.closed ? { closed: settings.closed } : {}), ...(settings.strictTopics ? { strictTopics: settings.strictTopics.map((t) => ({ name: t.name, keywords: t.keywords ?? [] })) } : {}) });
         if (installedBy) company.install(team.teamId, team.name, installedBy);
         return { ok: true, ...company.totals() };
       }

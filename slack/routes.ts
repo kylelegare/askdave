@@ -3,13 +3,11 @@ import { SlackClient } from "./client.ts";
 import type { Interaction, InteractionResult, SlackEvent } from "./inbound.ts";
 import { fromSlackForReal } from "./verify.ts";
 
-const MAX_BODY = 1_000_000;
-
 export async function slackRoute(request: Request, env: Env, path: string): Promise<Response> {
   if (request.method !== "POST") return new Response("Not found", { status: 404 });
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return new Response("Too big", { status: 413 });
+  // worker.ts has already refused anything too big.
   const body = await request.text();
-  if (body.length > MAX_BODY || !(await fromSlackForReal(env.SLACK_SIGNING_SECRET, request.headers, body))) {
+  if (!(await fromSlackForReal(env.SLACK_SIGNING_SECRET, request.headers, body))) {
     return new Response("Bad signature", { status: 401 });
   }
   if (path === "/slack/events") return events(env, body);

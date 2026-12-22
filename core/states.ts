@@ -8,21 +8,22 @@ export const STATES = [
   "declined",
   "expired",
   "cancelled",
-  /** Reserved for a question sent back to the asker. Nothing enters it in version 1. */
+  /** Reserved. A question back is kept on the ask, and the question stays "waiting". */
   "needs_asker",
 ] as const;
 
 export type State = (typeof STATES)[number];
 
 const MOVES: Record<State, readonly State[]> = {
-  scheduled: ["waiting", "declined", "expired", "cancelled"],
+  // Someone asked earlier can answer after all, while the next person is still waiting for it.
+  scheduled: ["waiting", "answered", "declined", "expired", "cancelled"],
   waiting: ["answered", "passed_on", "declined", "expired", "cancelled"],
   passed_on: ["answered", "passed_on", "declined", "expired", "cancelled"],
   answered: [],
-  // The asker picked someone else.
-  declined: ["waiting", "scheduled"],
-  // A late reply is still an answer. Throwing it away would waste the person's time.
-  expired: ["waiting", "scheduled", "answered"],
+  // The asker picked someone else, or the person pressed "Not me" by mistake and then answered.
+  declined: ["waiting", "scheduled", "answered"],
+  // A late reply is still an answer, and a late "not me" is still useful.
+  expired: ["waiting", "scheduled", "answered", "passed_on", "declined"],
   cancelled: [],
   needs_asker: [],
 };

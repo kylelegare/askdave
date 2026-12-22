@@ -102,7 +102,7 @@ test("the sender line comes from Slack, whatever anyone calls themselves", async
   const check = w.company.check(KYLE, input);
   w.company.askPerson(KYLE, { check_id: check.check_id!, person_id: LINDA, person_name: "Linda Okafor", message: "Which is it?" }, "app");
   await w.settle();
-  expect(w.lastTo(LINDA).text.split("\n").at(-1)).toBe(`Asking you because you wrote something this came from. Sent by @${KYLE} using Ask Dave. You can also just type your answer here.`);
+  expect(w.lastTo(LINDA).text.split("\n").at(-1)).toBe(`Asking you because you wrote something this came from. Sent by @${KYLE} using Ask Dave. Reply in this thread. It goes to them and their AI app, word for word.`);
   expect(JSON.stringify(w.lastTo(LINDA).blocks.at(-1))).toContain(`{"type":"user","user_id":"${KYLE}"}`);
 });
 
