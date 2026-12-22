@@ -60,6 +60,26 @@ describe("trouble", () => {
     expect(status(result.question_id)).toMatchObject({ status: "answered", answer: { said_by: "Dave Kowalski" } });
   });
 
+  test("three people say no, then nobody else is offered", async () => {
+    const { check, result } = w.ask("U0KYLE", q(8), "U0BEV");
+    const no = (who: string) => w.submits(who, w.clicks(who, w.lastTo(who), "Not me"), { who: {} });
+    await w.settle();
+    no("U0BEV");
+    expect(status(result.question_id)).toMatchObject({ status: "declined", try_next: { people: expect.arrayContaining([expect.objectContaining({ person_id: "U0SAM" })]) } });
+    w.company.askPerson("U0KYLE", { check_id: check.check_id!, person_id: "U0SAM", person_name: "Sam Whitlock", message: "You were in the thread too. Who decides whether we go to LadderCon?" }, "app");
+    // What's on record is what the second person was asked, or their answer would sit under the wrong question.
+    expect(status(result.question_id)).toMatchObject({ question: "Who decides whether we go to LadderCon?" });
+    await w.settle();
+    no("U0SAM");
+    const third = (status(result.question_id) as unknown as { try_next: { people: { person_id: string; name: string }[] } }).try_next.people[0]!;
+    w.company.askPerson("U0KYLE", { check_id: check.check_id!, person_id: third.person_id, person_name: third.name, message: "Do you know who decides on events like LadderCon?" }, "app");
+    await w.settle();
+    no(third.person_id);
+    const after = status(result.question_id);
+    expect(after).toMatchObject({ status: "declined", tell_user: expect.stringContaining("stop here") });
+    expect(after).not.toHaveProperty("try_next");
+  });
+
   test("three passes, then it comes back to the asker", async () => {
     const { result } = w.ask("U0KYLE", q(6), "U0CARLOS");
     const chain = ["U0CARLOS", "U0NOBLE", "U0DAVE", "U0RAJ", "U0BEV"];

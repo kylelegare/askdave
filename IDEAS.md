@@ -15,6 +15,8 @@ Not built. The first group is planned for after the trial, in whatever order the
 
 ## Found along the way
 
+- Finding who decides when the only sources are rumours. In the AI test, nobody suggested the CEO for "Are we going to LadderCon?"
+- Counting "not me" across similar questions, so rewording one doesn't restart the count
 - A "this is wrong" button for an answer someone else gave
 - Telling people who used an answer when it changes
 - Public holidays. Right now 25 December is a working day if it's a weekday

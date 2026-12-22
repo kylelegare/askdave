@@ -51,6 +51,8 @@ export interface CheckReport {
   not_available?: { name: string; why: string }[];
   notes?: string[];
   suggested_message?: string;
+  /** Who looks after a secret. For the user to go and see, never to message. */
+  talk_to_in_person?: { name: string; title: string; reason: string };
   next_step: string;
 }
 
@@ -435,7 +437,8 @@ export class Company {
     const words = [...wordSet(input.topic, ...input.keywords)];
 
     if (input.asks_for_secret) {
-      // Nothing about this is kept.
+      // Nothing about this is kept. A name is fine, because nothing gets sent.
+      const owner = this.route(asker, input, [], now).people.find((s) => !s.guess);
       return {
         check_id: null,
         verdict: found.verdict,
@@ -444,6 +447,7 @@ export class Company {
         already_waiting: [],
         people: [],
         next_step: "Don't send this one. Ask Dave doesn't pass around passwords, keys or codes. Suggest the user talks to the right person directly, face to face or by phone.",
+        ...(owner ? { talk_to_in_person: { name: owner.name, title: owner.title, reason: owner.reason } } : {}),
       };
     }
 
@@ -679,7 +683,7 @@ export class Company {
       this.insertAsk({ id: askId, questionId, checkId: check.id, asker, person: person.id, message: ready.message, fingerprint: ready.fingerprint, reason: ready.reason, passedBy: null, confirmedBy, sendAt: ready.sendAt });
       if (reopen) {
         move(reopen.state, state);
-        this.db.run("UPDATE questions SET state = ?, ask_id = ?, changed = ?, remind_at = NULL, expire_at = NULL WHERE id = ?", state, askId, now, questionId);
+        this.db.run("UPDATE questions SET question = ?, state = ?, ask_id = ?, changed = ?, remind_at = NULL, expire_at = NULL WHERE id = ?", approvedQuestion(ready.message), state, askId, now, questionId);
       } else {
         this.db.run(
           "INSERT INTO questions (id, check_id, asker, question, topic, words, state, ask_id, created, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -767,6 +771,9 @@ export class Company {
       case "passed_on":
         return { ...base, tell_user: q.deliver_at ? `${first} is replying now. Check again in a couple of minutes.` : passer ? `${passer} passed it to ${first}. No reply yet.` : `No reply from ${first} yet.` };
       case "declined":
+        if (this.db.all<AskRow>("SELECT * FROM asks WHERE question_id = ? AND outcome IN ('not_me', 'dont_know')", q.id).length >= LIMITS.noesPerQuestion) {
+          return { ...base, tell_user: `${this.whyClosed(ask)} That's ${LIMITS.noesPerQuestion} people who couldn't help, so stop here. Don't suggest anyone else or call find_people for more names. Ask the user who they think owns this, such as their manager.` };
+        }
         return { ...base, tell_user: `${this.whyClosed(ask)} Offer to ask someone else.`, ...this.tryNext(q) };
       case "expired":
         return { ...base, tell_user: `${first} hasn't replied. They might be busy. Offer to try someone else.`, ...this.tryNext(q) };

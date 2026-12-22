@@ -66,6 +66,8 @@ export const LIMITS = {
   /** Unsolid checks we'll hold for one person in a day. Solid ones aren't kept. */
   checksPerAskerPerDay: 100,
   maxPasses: 3,
+  /** After this many people say no, stop offering names, so one question doesn't go round the office. */
+  noesPerQuestion: 3,
   messageWords: 80,
   messageChars: 1500,
   questionChars: 1000,

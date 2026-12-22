@@ -94,6 +94,7 @@ describe("saying yes", () => {
     expect(check.verdict).toBe("nothing");
     expect(check.check_id).toBeNull();
     expect(check.next_step).toContain("Don't send this one");
+    expect(check.talk_to_in_person).toMatchObject({ name: "Dave Kowalski" });
     expect(() => w.company.askPerson(KYLE, { check_id: "null", person_id: DAVE, person_name: "Dave Kowalski", message: "What's the alarm code?" }, "app")).toThrow(Refused);
     expect(w.db.dump()).not.toContain("4417");
   });

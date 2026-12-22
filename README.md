@@ -12,7 +12,7 @@ You need Node 22.18 or later. Nothing here needs an account.
 
 ```
 npm install
-npm test        # 172 tests, including the whole product running in Cloudflare's local runtime
+npm test        # 173 tests, including the whole product running in Cloudflare's local runtime
 npm run sim     # a made-up ladder company asks 20 questions
 npm run check   # types
 ```
@@ -36,4 +36,4 @@ npm run check   # types
 - The company and the person always come from the login, never from what the AI sends.
 - Nothing is sent to Slack directly. It goes in the outbox, and the company's alarm sends it. That's how a question is never sent twice.
 
-Decisions are in [DECISIONS.md](DECISIONS.md), and the security review is in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). There's no licence yet, so for now nobody else has permission to reuse this code.
+Results with real Claude as the assistant are in [docs/AI-TEST.md](docs/AI-TEST.md). Decisions are in [DECISIONS.md](DECISIONS.md), and the security review is in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). There's no licence yet, so for now nobody else has permission to reuse this code.

@@ -25,6 +25,8 @@ These replaced the spec where the two differed.
 | Naming a coworker works. `find_people` takes `person_name` | Otherwise "ask Raj" could only reach Raj if the rules had already suggested him | `mcp/server.ts` |
 | After a "not me" or a silence, `check_reply` suggests who to try next | When one person was offered alone, there was nobody left to pick | `tryNext` in `store/company.ts` |
 | The author of a draft or a guess counts for 1 point, not 4 | They weren't sure either | `onUnsureSource` in `core/config.ts` |
+| After three people say no, no more names are offered | In a test, one question went round four people | `noesPerQuestion` in `core/config.ts` |
+| For a secret, it names who to see in person | Refusing without a name left the user stuck. Nothing is sent or stored | `offer` in `store/company.ts` |
 | An answer that arrives after a question expires still counts | Throwing it away wastes the person's time | `core/states.ts` |
 | Typing beside the question works, if only one is waiting | People don't always reply in a thread | `personSaid` in `store/company.ts` |
 | "Not me" opens a small box with an optional name, in place of a separate skip button | Closing it by mistake doesn't lose the question | `slack/render.ts` |

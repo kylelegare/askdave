@@ -10,6 +10,7 @@
     "check": "tsc",
     "test": "vitest run",
     "sim": "node sim/run.ts",
+    "sim:ai": "node sim/desk.ts",
     "build": "node site/build.mjs",
     "manifest": "node scripts/manifest.mjs",
     "operator": "node scripts/operator.mjs",

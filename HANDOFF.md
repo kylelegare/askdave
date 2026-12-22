@@ -10,8 +10,9 @@ Built: checking an answer, suggesting who to ask, asking on Slack after a yes, w
 
 ## What doesn't
 
-- **It has never met real Slack, Claude, ChatGPT or Cloudflare.** Tests use stand-ins I wrote from the documentation, so expect small surprises on day one.
-- **We don't know if AI apps will call it on their own.** That's the biggest risk, and the stub test below measures it.
+- **It has never met real Slack, Cloudflare, ChatGPT or the Claude app.** Tests use stand-ins I wrote from the documentation, so expect small surprises on day one.
+- **We don't know if ChatGPT or the Claude app will call it on their own.** Claude's model does, in a test outside the app. The stub test below checks the apps.
+- **It can miss the person who decides.** When the only sources were rumours, it suggested the people who'd heard them, and never the CEO who knew.
 - **In apps that can't show our form, probably including ChatGPT, the server can't prove the person said yes.** It relies on the app's own confirmation and the AI's honesty.
 - **One Slack workspace only.** There's no public install, invite codes, admin screens or export.
 - **The website promises things that don't exist yet.** Before anyone outside sees it, fix: `/install`, adding people and exporting from the Home tab, and the privacy page's wording on Slack keys, which are Cloudflare secrets and not in our database. It also says we keep the AI's draft. We don't. We do keep topic words and sign-in records, which it should mention.
@@ -21,13 +22,17 @@ Built: checking an answer, suggesting who to ask, asking on Slack after a yes, w
 
 | Check | Result |
 | --- | --- |
-| Automated tests | 172 of 172 pass |
+| Automated tests | 173 of 173 pass |
 | Right verdict, 20 made-up company questions | 20 of 20 |
 | Right person in the top three, 9 questions that needed one | 9 of 9 |
 | The same, when the AI doesn't suggest job roles | **6 of 9** |
 | Nobody suggested when nobody knows | Yes |
+| Real Claude checked company questions by itself | 20 of 20, and 14 of 15 in a harder round |
+| Real Claude left general questions alone | 12 of 12 |
+| Real Claude reached the right person and brought the answer back | **8 of 9** |
+| Messages sent without a yes | 0 |
 
-Read the perfect scores as "the rules work as designed". No AI took part, and the sources, roles and keywords were written by someone who knew the answers. The 10 general questions weren't tested, because only a real AI can fail those. A separate security review found 19 problems, 3 of them serious. All were changed, but nobody independent has checked the fixes. See `docs/SECURITY-REVIEW.md`.
+The rows about made-up questions had no AI in them, so read those as "the rules work as designed". The real Claude rows are in `docs/AI-TEST.md`, with the misses and what they can't tell us. A separate security review found 19 problems, 3 of them serious. All were changed, but nobody independent has checked the fixes. See `docs/SECURITY-REVIEW.md`.
 
 ## Ten decisions you might disagree with
 
