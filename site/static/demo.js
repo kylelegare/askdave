@@ -71,7 +71,7 @@
           el('p', 'from', 'Ask Dave'),
           p('Kyle Legare is working on the holiday party and found two budgets.'),
           el('ul', '', el('li', '', 'Holiday party plan, 1 Dec: $5,000'), el('li', '', '#holiday-party thread, 9 Dec: $3,500')),
-          p('Which is it?'),
+          p('Which budget is right for the holiday party?'),
           el('div', 'chips', el('span', '', 'Reply'), el('span', '', 'Not me'), el('span', '', 'Ask someone else')),
           el('small', '', 'Asking you because you posted in that thread. Sent by Kyle using Ask Dave.')));
       }],
@@ -83,7 +83,7 @@
       }],
       [1300, () => {
         reuse = el('span', '', 'Yes, anyone here');
-        add(phone, el('div', 'slack', el('p', 'from', 'Ask Dave'), p('Thanks. This goes to Kyle and their AI assistant. Can I reuse it if someone else asks?'),
+        add(phone, el('div', 'slack', el('p', 'from', 'Ask Dave'), p('Thanks. Can I reuse this if someone else asks? This is all they’d see, with your name on it:'), el('p', 'seen', 'Linda was asked: Which budget is right for the holiday party?', document.createElement('br'), '$3,500. And no karaoke this year.'),
           el('div', 'chips', reuse, el('span', '', 'No, just Kyle'))));
       }],
       [1600, () => reuse.classList.add('picked')],

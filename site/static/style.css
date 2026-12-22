@@ -89,6 +89,7 @@ img,canvas{max-width:100%;display:block}
 .slack small,.quiet{color:var(--grey);font-size:.88rem}
 .quiet{text-align:center;margin:auto!important}
 .later{align-self:stretch;border-top:1px solid var(--rule);padding-top:12px;text-align:center;color:var(--grey)}
+.seen{border-left:3px solid var(--rule);padding-left:10px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips span{border:1px solid var(--rule);border-radius:4px;padding:3px 9px;font-weight:600;font-size:.9rem}
 .chips .picked{background:var(--ink);color:#fff;border-color:var(--ink)}

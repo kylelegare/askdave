@@ -1,14 +1,14 @@
-<!--{"title":"Security | Ask Dave","description":"How Ask Dave is designed to protect company data, and how to report a problem."}-->
+<!--{"title":"Security | Ask Dave","description":"How Ask Dave protects company data, and how to report a problem."}-->
 <div class="page">
 <h1>Security</h1>
-<div class="notice"><p><strong>Ask Dave is still being built.</strong> This page describes the design. Someone other than the builder will review it before a real company uses it.</p></div>
-<h2>How it’s designed</h2>
+<div class="notice"><p><strong>Ask Dave hasn’t been used by a real company yet.</strong> This page describes how it’s built. Someone other than the builder will review it before a real company uses it.</p></div>
+<h2>How it’s built</h2>
 <ul>
   <li><strong>Companies are kept apart.</strong> Each one has its own database.</li>
-  <li><strong>Nothing goes out without a yes.</strong> The person asking sees who it’s going to and what it says first.</li>
+  <li><strong>It asks before it sends.</strong> The AI app is told to show who a question is going to and what it says, and wait for a yes. Where the app supports it, we show a form for this. In other apps, we rely on the app and can’t check.</li>
   <li><strong>Private stays private.</strong> We check who’s allowed to see an answer every time it’s opened.</li>
-  <li><strong>Slack keys are encrypted.</strong> There are no passwords, because everyone signs in with Slack.</li>
-  <li><strong>Secrets are refused.</strong> It’s built to refuse questions asking for passwords or access codes, and it won’t deliver or save a reply that looks like one.</li>
+  <li><strong>Slack keys stay out of the database.</strong> They’re kept as hosting secrets. There are no passwords, because everyone signs in with Slack.</li>
+  <li><strong>Secrets are held back.</strong> It refuses a question when the AI app says it asks for a password or code, and it won’t deliver or save a reply that looks like one. It can miss some, so don’t send secrets.</li>
   <li><strong>There are limits.</strong> On questions per person and per company, with a switch that stops everything.</li>
   <li><strong>Guests are blocked.</strong> So are people from other companies in shared channels.</li>
   <li><strong>Logs have no message text.</strong></li>
