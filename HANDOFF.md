@@ -40,7 +40,7 @@ Built: checking an answer, suggesting who to ask, asking on Slack after a yes, w
 
 The rows about made-up questions had no AI in them, so read those as "the rules work as designed". The real Claude rows are in `docs/AI-TEST.md`, with the misses and what they can't tell us. They were run before the changes below.
 
-A security review found 19 problems. Then three reviewers who didn't write the code tried to break it, and found eight things that had to be fixed first, plus smaller ones. All but the ones listed in `docs/SECURITY-REVIEW.md` were changed. One of them attacked the fixes again and found eight more problems, two of them serious. Those are changed too, each with its own test.
+A security review found 19 problems. Then three reviewers who didn't write the code tried to break it, and found eight things that had to be fixed first, plus smaller ones. All but the ones listed in `docs/SECURITY-REVIEW.md` were changed. One of them attacked the fixes again and found eight more problems, two of them serious. Those are changed too, each with its own test, and held when attacked once more.
 
 ## Ten decisions you might disagree with
 

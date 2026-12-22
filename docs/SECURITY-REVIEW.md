@@ -2,7 +2,7 @@
 
 21 December 2026. A separate Claude session with no part in writing the code attacked it, working down section 18 of the spec. It found 19 problems, 3 of them serious.
 
-22 December 2026. Three more reviewers attacked the fixes. Seven of the 19 held. Twelve held only partly. The gaps they found have been changed again, and one of the reviewers attacked those changes too. That found eight more problems, which have been changed again but **not yet checked by anyone but the builder**. Before a real company uses this, someone else should look at it, as the spec says.
+22 December 2026. Three more reviewers attacked the fixes. Seven of the 19 held. Twelve held only partly. The gaps they found have been changed again, and one of the reviewers attacked those changes too. That found eight more problems, which were changed and held when the same reviewer attacked them once more. All the reviewers were Claude sessions. Before a real company uses this, someone else should look at it, as the spec says.
 
 ## What it found
 

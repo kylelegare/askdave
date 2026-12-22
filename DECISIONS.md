@@ -40,7 +40,7 @@ These replaced the spec where the two differed.
 | No Cloudflare Queue. Messages wait in the company's own database | One less service, and it makes "never send twice" simple | `slack/pump.ts` |
 | Topics, the fallback person, the off switch and full deletion are run from the command line | The plan leaves admin screens until after the trial | `scripts/operator.mjs` |
 | Requests are limited to 100 a minute per address or person | Slows down floods of sign-ins and tool calls | `ratelimits` in `wrangler.jsonc` |
-| `SPEC.md` and `PLAN.md` aren't in the repo | It's public, and they weren't written for the public | Add them once it's private |
+| `SPEC.md` and `PLAN.md` aren't in the repo | The repo is public, and they weren't written for the public | Add them if you're happy for anyone to read them |
 
 ## After the break test
 
