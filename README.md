@@ -12,7 +12,7 @@ You need Node 22.18 or later. Nothing here needs an account.
 
 ```
 npm install
-npm test        # 240 tests, including the whole product running in Cloudflare's local runtime
+npm test        # 271 tests, including the whole product running in Cloudflare's local runtime
 npm run sim     # a made-up ladder company asks 20 questions
 npm run check   # types
 ```

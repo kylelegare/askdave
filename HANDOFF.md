@@ -13,7 +13,9 @@ Built: checking an answer, suggesting who to ask, asking on Slack after a yes, w
 - **It has never met real Slack, Cloudflare, ChatGPT or the Claude app.** Tests use stand-ins I wrote from the documentation, so expect small surprises on day one.
 - **We don't know if ChatGPT or the Claude app will call it on their own.** Claude's model does, in a test outside the app. The stub test below checks the apps.
 - **It can miss the person who decides.** When the only sources were rumours, real Claude suggested the people who'd heard them, and never the CEO who knew. The AI is now told to include whoever decides, but that hasn't been tried with a real AI since.
-- **It can misread a reply.** "Sec, in a meeting" and "ask Marg" are held back and she's asked what she meant. That's done by matching phrases, so it will miss some and query some real answers. Nothing is thrown away.
+- **It can misread a reply.** "Sec, in a meeting" and "ask Marg" are held back and she's asked what she meant. That's done by matching phrases. A reviewer wrote 29 more non-answers by hand, such as "I thought we already decided this", and 26 went through as answers. The common ones were added and 8 still do, but those phrases are known now, so expect worse in real use. What limits the harm: the asker's AI is told a reply may not be an answer, and nobody else sees it unless she agrees after seeing the exact words.
+- **It queries some real answers.** Of 23 short real answers, 11 were held for a tap, such as "Ask reception for a badge". It's now 9. One tap sends them. I'd rather be wrong that way round.
+- **It suggests the wrong people about 3 times in 10.** On a made-up company I never saw, the right person was in the top three 10 of 14 times, or 6 of 14 without job roles.
 - **In apps that can't show our form, probably including ChatGPT, the server can't prove the person said yes.** It relies on the app's own confirmation and the AI's honesty.
 - **One Slack workspace only.** There's no public install, invite codes, admin screens or export.
 - **The website promises things that don't exist yet.** Before anyone outside sees it, fix: `/install`, adding people and exporting from the Home tab, and the privacy page's wording on Slack keys, which are Cloudflare secrets and not in our database. It also says we keep the AI's draft. We don't. We do keep topic words and sign-in records, which it should mention.
@@ -23,11 +25,13 @@ Built: checking an answer, suggesting who to ask, asking on Slack after a yes, w
 
 | Check | Result |
 | --- | --- |
-| Automated tests | 240 of 240 pass |
+| Automated tests | 271 of 271 pass |
 | Right verdict, 20 made-up company questions | 20 of 20 |
 | Right person in the top three, 9 questions that needed one | 9 of 9 |
 | The same, when the AI doesn't suggest job roles | **7 of 9** |
 | Right person in the top three, on the reviewers' second made-up company | **19 of 22**, or 12 of 22 without job roles |
+| The same, on a company the builder never saw | **10 of 14**, or 6 of 14 without job roles |
+| Typed messages that reached the wrong asker, in a random run of 629 | 0 |
 | Nobody suggested when nobody knows | Yes |
 | Real Claude checked company questions by itself | 20 of 20, and 14 of 15 in a harder round |
 | Real Claude left general questions alone | 12 of 12 |
@@ -36,7 +40,7 @@ Built: checking an answer, suggesting who to ask, asking on Slack after a yes, w
 
 The rows about made-up questions had no AI in them, so read those as "the rules work as designed". The real Claude rows are in `docs/AI-TEST.md`, with the misses and what they can't tell us. They were run before the changes below.
 
-A security review found 19 problems. Then three reviewers who didn't write the code tried to break it, and found eight things that had to be fixed first, plus smaller ones. All but the ones listed in `docs/SECURITY-REVIEW.md` were changed. The fixes have their own tests, and **are still to be attacked again by someone else**.
+A security review found 19 problems. Then three reviewers who didn't write the code tried to break it, and found eight things that had to be fixed first, plus smaller ones. All but the ones listed in `docs/SECURITY-REVIEW.md` were changed. One of them attacked the fixes again and found eight more problems, two of them serious. Those are changed too, each with its own test.
 
 ## Ten decisions you might disagree with
 

@@ -56,7 +56,7 @@ Three reviewers who didn't write the code attacked commit 6ee6670. These are the
 | A question can't be cancelled while its reply is in the two-minute wait | The person has done the work, and it was being thrown away without a word | `cancel` |
 | Editing or deleting a Slack message edits or deletes the answer, and the asker's copy | It's what people expect it to do | `replyChanged` |
 | A small typo fix keeps the answer's old date. Anything bigger makes it new | Otherwise an old answer could look fresh | `newVersion` |
-| Adding to a shared answer makes it private until they agree again | They hadn't agreed to share the new words | Same |
+| Anything beyond a typo makes a shared answer private until they agree again | They hadn't agreed to share the new words | Same |
 | When sources disagree, a saved answer settles it only from the listed decider or someone on the newest source | The reviewers suggested the decider alone. That broke the spec's own scene, where Linda settles the party budget and isn't listed as deciding it | `involved` in `core/rules.ts` |
 | On a careful topic, only the listed decider's saved answer is solid | "25% I reckon" from social media was beating the price list | Same |
 | Sharing is offered inside the original message, not in a new one | It halves the messages people get. It gives no notification, so fewer answers may be shared | `answeredNote` in `slack/render.ts` |
@@ -83,3 +83,20 @@ These insisted on something the review showed was wrong. No other test was loose
 | The reuse question | A second message | In the first one |
 | The fallback person, with no other clue | Used question 7 | Uses a subject no title matches, because question 7 now finds the warehouse lead |
 | Message wording, and finding the Reply button | Old wording and first position | New wording, and by its ID |
+
+## After the second attack
+
+One reviewer attacked commit dea6520 and found eight problems. The tests are under "the second attack" in `test/break.test.ts`.
+
+| What | Why | To change it |
+| --- | --- | --- |
+| Deleting one message of an answer removes it from the asker's Slack and from the database, with every version that had it | It was being quoted back to the asker as "Before, it said" | `newVersion`, "cut" |
+| Editing an answer replaces the asker's old copies and never quotes the old words. The old version stays in the database until the answer is deleted | The spec says history stays. Someone may be editing because the old words were a mistake | `takeBack` |
+| Anything that sounds private is held for a tap, whatever else is waiting. That includes edits | "Don't tell Kyle, but" was going to Kyle if it followed an answer | `reply`, `replyChanged` |
+| The Reply and edit boxes refuse private-sounding words and say why. The Reply box says typing it in the thread gives the choice to send it anyway | A box can show an error, but not a choice | `slack/inbound.ts` |
+| Two messages typed outside a thread are joined only when one question is open | They can be answers to two people | `typedLoose` |
+| When a question asked for a code, a few words with a code in them are held back too, such as "it's 4821 now" | The reviewer found a second message and an edit got through. This is the same gap | `isBareSecret` in `core/safety.ts` |
+| A typo is a letter or two in a longer word. Numbers, days, months and "not" never count | "Yes" to "no" was passing as a typo, and keeping the answer shared | `isTypo` |
+| A saved answer is never solid if two people share the name it was said under | Someone could rename themselves, answer, and rename back | `namesake` |
+
+One existing test changed: editing a shared answer from the Home tab now makes it private until it's shared again.

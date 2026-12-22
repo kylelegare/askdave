@@ -32,17 +32,28 @@ const FILLER = /\b(?:lol|lmao|ha(?:ha)+|hm+|um+|uh+|er+|sorry|honestly|tbh|hi|he
 const STOP = [
   /\b(?:stop|quit) (?:messaging|asking|bothering|dming|pinging|texting|contacting|spamming|sending)(?: (?:me|us|these|this|things?|questions?|stuff|messages?))*(?: please| now)?(?:[.!?]|$)/,
   /\bunsubscribe\b|\bleave me alone\b|\bremove me\b|\bopt(?: me)? out\b/,
-  /\b(?:turn|switch) (?:this|it|you|that)(?: \w+)? off\b/,
+  // "Turn it off and on again" is a good answer to a lot of questions. This has to be about us.
+  /\b(?:turn|switch|shut) (?:off (?:you|(?:this|the|these|your) (?:\w+ )?(?:bot|app|messages?|dms?|notifications?|questions?)|ask dave)|(?:you|(?:this|the|these|your) (?:\w+ )?(?:bot|app|messages?|dms?|notifications?|questions?)|ask dave) off)\b/,
+  /\bhow (?:do|can|would) (?:i|you|we) (?:turn|switch|shut) (?:this|you) off\b/,
   /\b(?:is|are) (?:this|you) (?:a |some kind of )?(?:spam|scam|phishing|bot|real|legit)\b/,
   /\b(?:don't|do not) (?:message|dm|contact|ask|ping) me\b/,
   /^(?:please )?(?:stop|go away|no more|stop it|stop this)(?: please)?[.!]*$/,
 ];
-const PRIVATE = /\b(?:don't|dont|do not|never) (?:tell|share|repeat|pass this|mention|forward|quote)\b|\bbetween (?:us|you and me|ourselves)\b|\boff the record\b/;
+/** The one list of ways to say "keep this quiet", or "I'd rather not say". */
+const PRIVATE = [
+  /\b(?:don't|dont|do not|never|please don't) (?:tell|share|repeat|pass (?:this|it|that)|mention|forward|quote)\b/,
+  /\bkeep (?:this|it|that|these|things) (?:\S+ ){0,2}?(?:quiet|private|to yourself|to yourselves|between|confidential|secret|under)\b/,
+  /\bbetween (?:us|ourselves|(?:just )?(?:you|me|\S+) and (?:you|me|i|myself))\b/,
+  /\boff the record\b|\bconfidential(?:ly)?\b|\bin confidence\b|\bhush[- ]hush\b|\bnot (?:for sharing|public)\b/,
+  /\b(?:not|isn't|aren't) (?:\w+ )?comfortable (?:\w+ )?(?:answering|saying|sharing|discussing|talking|telling|with)\b/,
+  /\b(?:rather not|can't|cannot|not allowed to|shouldn't|not supposed to|shouldn't be) (?:really )?(?:say|discuss|talk about|share|telling|saying|sharing)\b|\bno comment\b/,
+];
 const WAIT = [
   /^(?:just )?(?:one|1|a|give me a|gimme a|in a|wait a|hang on a|just a)? ?(?:sec|secs|second|min|minute|moment|mo|bit)\b/,
   /\b(?:in|on) (?:a|an|another|back to back) (?:\w+ )?(?:meetings?|calls?)\b/,
   /\b(?:get|be|come|circle) back to (?:you|u|this|them|him|her)\b|\bbrb\b|\bhang on\b|\bhold on\b/,
-  /\b(?:let me|i'll|i will|ill|gonna|going to|need to|have to) (?:just )?(?:check|look|find out|have a look|dig|see)\b/,
+  /\b(?:let me|lemme|i'll|i will|ill|will|gonna|going to|need to|have to) (?:just )?(?:check|look|find out|have a look|dig|see|get back to you)\b/,
+  /^(?:i'm |im )?(?:out|off) (?:sick|today|this week)\b|^(?:i'm |im )?on (?:holiday|vacation|leave|pto)\b|^\d+ ?(?:mins?|minutes|secs?)[.!]*$|^(?:call|ring|phone) me\b/,
   /\b(?:ask|try|remind|ping) me (?:again )?(?:later|tomorrow|after|next|in|on|when)\b|\bcan (?:this|it) wait\b/,
   /\bbusy (?:right now|atm|at the moment|today|now)\b|\bnot (?:right )?now\b|\bi'm (?:driving|on it|away|busy)\b/,
   /^(?:give me|need|back in|back at) (?:about |like )?\d+\b/,
@@ -51,13 +62,15 @@ const WAIT = [
 const NO_IDEA = /^(?:i (?:really |honestly )?(?:have )?)?(?:no (?:idea|clue)|don't (?:really )?know|dont know|dunno|idk|not (?:\w+ )?sure|not me|wasn't me|not my (?:area|call|department|thing)|wrong person)\b[\s,.;:!-]*(?:but )?/;
 const PASS = [
   /^(?:please |maybe |just |better |best |probably |you (?:should|could|can|might|need to|want to) |you'd better |try |go )*(?:ask(?:ing)?|check with|talk to|speak (?:to|with)|ping) (?!me\b|us\b|about\b|for\b|your\b)\S+/,
+  /^(?:\S+ ){1,2}(?:handles|does|deals with|looks after|owns|runs) (?:that|this|it|those|these)(?: now| these days)?[.!]*$/,
+  /\bnot something i (?:do|deal with|handle|look after)\b|\bi left that team\b/,
   /^(?:i think |maybe |probably )?(?:\S+ ){1,3}(?:would|will|might|should|may) (?:probably )?know\b/,
   /^(?:(?:it|that|this)(?:'s| is) )?(?:one for|a question for|down to|up to) \S+/,
   /^(?:it|that|this)(?:'s| is) (?:a |an )?(?:\S+ ){1,2}(?:call|area|question|department|decision|thing)\b/,
 ];
 const ASKS = /^(?:which|why|who is this|who's this|who are you|what is this|what's this|what do you|what does that|how come|huh|what)\b/;
 const TAG = /\b(?:right|no|yeah|correct|i think|isn't it|maybe|probably)\?+$/;
-const UNSURE = /\b(?:no idea|no clue|not (?:\w+ )?(?:sure|certain)|(?:don't|dont) (?:really )?know|dunno|idk|maybe|might|perhaps|probably|possibly|presumably|(?:i|i'd|we) (?:don't )?(?:think|guess|reckon|believe|suppose|assume|imagine)|iirc|afaik|if i remember|from memory|last i (?:heard|checked)|i heard|guessing|\d+% sure)\b|^(?:see|check|read|look at|it's (?:all )?in) (?:the|my|that|this) \w+[.!]*$/;
+const UNSURE = /\b(?:no idea|no clue|not (?:\w+ )?(?:sure|certain)|(?:don't|dont) (?:really )?know|dunno|idk|maybe|might|perhaps|probably|possibly|presumably|(?:i|i'd|we) (?:don't )?(?:think|guess|reckon|believe|suppose|assume|imagine)|iirc|afaik|if i remember|from memory|last i (?:heard|checked)|i heard|guessing|\d+% sure|tb[cda])\b|^(?:see|check|read|look at|it's (?:all )?in) (?:the|my|that|this) \w+[.!]*$/;
 const THANKS = /^(?:thanks?|thank you|thx|ty|cheers|np|no problem|no worries|you're welcome|yw|welcome|any ?time|happy to help|great|cool|nice|perfect|glad to help)(?: \w+)?$/;
 
 export function readReply(text: string): ReplyKind {
@@ -69,7 +82,8 @@ export function readReply(text: string): ReplyKind {
   if (short) return short;
   if (THANKS.test(plain)) return "thanks";
   if (STOP.some((p) => p.test(said))) return "stop";
-  if (PRIVATE.test(said)) return "private";
+  if (soundsPrivate(text)) return "private";
+  if (!plain && /\bnope\b/.test(lower)) return "answer";
   if (!plain || /^(?:ok|okay|k|right|yikes|wow)$/.test(plain)) return "unclear";
 
   const brief = countWords(said) <= 12;
@@ -95,7 +109,8 @@ export function isBareYesOrNo(text: string): boolean {
   return /^(?:yes|yep|yeah|yup|sure|no|nope|ok|okay|fine|go ahead|yes sure|yes please|sure thing|no thanks|yes that's fine)$/.test(text.toLowerCase().replace(/’/g, "'").replace(/[^\p{L}' ]+/gu, "").trim());
 }
 
-/** They asked for it to be kept quiet, so don't offer to share it. */
+/** They asked for it to be kept quiet, so don't send it without checking, and don't offer to share it. */
 export function soundsPrivate(text: string): boolean {
-  return /\bkeep (?:this|it|that) (?:quiet|private|to yourself|between)|\bconfidential\b|\bin confidence\b/i.test(text) || PRIVATE.test(text.toLowerCase().replace(/’/g, "'"));
+  const said = text.normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ");
+  return PRIVATE.some((p) => p.test(said));
 }

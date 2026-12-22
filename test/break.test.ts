@@ -486,3 +486,192 @@ describe("D: smaller things", () => {
     expect(w.company.check(KYLE, asked()).saved_answers[0]).toMatchObject({ said_on: before, exact_words: "It's 3500 dollars" });
   });
 });
+
+describe("the second attack", () => {
+  const edit = (dm: Dm, ts: string, text: string, who: string = LINDA) => w.event({ type: "message", subtype: "message_changed", channel: dm.channel, channel_type: "im", ts: "1", message: { user: who, text, ts } } as never);
+  const erase = (dm: Dm, ts: string, who: string = LINDA) => w.event({ type: "message", subtype: "message_deleted", channel: dm.channel, channel_type: "im", ts: "2", deleted_ts: ts, previous_message: { user: who, ts } } as never);
+  const open = async (message: string, asker: string = KYLE) => {
+    const id = ask(asker, LINDA, message);
+    await w.settle();
+    return { id, dm: w.lastTo(LINDA) };
+  };
+
+  test("1. a deleted message is gone everywhere, and never repeated", async () => {
+    const { id, dm } = await open("Is Sam covering the front desk on Friday?");
+    w.types(LINDA, "Yes he is", dm);
+    const ts = w.types(LINDA, "he's on a final warning", dm);
+    await w.pass(minutes(3));
+    expect(told(KYLE)).toContain("final warning");
+    erase(dm, ts);
+    await w.settle();
+    expect(told(KYLE)).not.toContain("final warning");
+    expect(w.db.dump()).not.toContain("final warning");
+    expect(status(id).answer?.exact_words).toBe("Yes he is");
+  });
+  test("1. an edit doesn't repeat what it replaced, wherever the old copy had got to", async () => {
+    const { dm, ts } = await answered(KYLE, LINDA, PARTY, "zorble 5000");
+    w.types(LINDA, "and no karaoke", dm);
+    await w.pass(minutes(3));
+    edit(dm, ts, "3500");
+    await w.settle();
+    expect(told(KYLE)).not.toContain("zorble");
+    expect(w.lastTo(KYLE).text).toContain("3500\nand no karaoke");
+  });
+  test("1. an old copy that's still being sent when it's deleted is taken back", async () => {
+    const { dm } = await open(PARTY);
+    const ts = w.types(LINDA, "zorble", dm);
+    const send = w.send;
+    w.send = async (call) => {
+      const result = await send(call);
+      if (JSON.stringify(call.body).includes("zorble") && call.body["channel"] === KYLE) erase(dm, ts);
+      return result;
+    };
+    await w.pass(minutes(5));
+    expect(told(KYLE)).not.toContain("zorble");
+    expect(w.db.dump()).not.toContain("zorble");
+  });
+  test("2. a private aside waits for a yes, whatever else is on its way", async () => {
+    const { id, dm } = await open("Is the Leeds office still opening in March?");
+    w.types(LINDA, "No, it's cancelled", dm);
+    w.now += 20_000;
+    w.types(LINDA, "don't tell Kyle but it's because of the layoffs", dm);
+    await w.pass(minutes(5));
+    expect(told(KYLE)).toContain("it's cancelled");
+    expect(told(KYLE)).not.toContain("layoffs");
+    const prompt = w.lastTo(LINDA);
+    expect(prompt.text).toContain("[Send it as it is]");
+    w.clicks(LINDA, prompt, "Send it as it is");
+    await w.pass(minutes(3));
+    expect(status(id).answer?.exact_words).toContain("layoffs");
+  });
+  test("2. the Reply box and the Edit box check too", async () => {
+    const { id, dm } = await open(PARTY);
+    const said = JSON.stringify(w.submits(LINDA, w.clicks(LINDA, dm, "Reply"), { answer: { value: "3500, but keep this between us" } }).respond);
+    expect(said).toContain("word for word");
+    await w.pass(minutes(3));
+    expect(status(id).status).toBe("waiting");
+    w.types(LINDA, "3500", dm);
+    await w.pass(minutes(3));
+    expect(w.company.editAnswer(LINDA, w.company.home(LINDA)!.answers[0]!.id, "3500, off the record")).toBe("private");
+  });
+  test("2. editing a private aside into a message is checked, before and after it's gone", async () => {
+    const { dm, ts } = await answered(KYLE, LINDA, PARTY, "It's cancelled");
+    edit(dm, ts, "Cancelled, but don't tell Kyle about the layoffs");
+    await w.pass(minutes(3));
+    expect(told(KYLE)).not.toContain("layoffs");
+    w.clicks(LINDA, w.lastTo(LINDA), "Send it as it is");
+    await w.pass(minutes(3));
+    expect(w.lastTo(KYLE).text).toContain("layoffs");
+    expect(w.company.currentAnswer(w.db.all<{ id: string }>("SELECT id FROM questions")[0]!.id, LINDA)!.text).toBe("Cancelled, but don't tell Kyle about the layoffs");
+    const next = await open("Hi Linda, does the Leeds office still have a lease?", SAM);
+    const second = w.types(LINDA, "yes", next.dm);
+    edit(next.dm, second, "yes, off the record");
+    await w.pass(minutes(3));
+    expect(told(SAM)).toBe("");
+  });
+  test.each(["please keep this to yourself, it's 3500", "just between Kyle and me, it's 3500", "that's confidential", "I'm not comfortable answering that", "keep it quiet", "off the record, 3500", "I'd rather not say"])("3. private: %s", async (words) => {
+    const { dm } = await open(PARTY);
+    w.types(LINDA, words, dm);
+    await w.pass(minutes(5));
+    expect(told(KYLE)).toBe("");
+  });
+  test("4. changing a shared answer makes it private again, unless it's a typo", async () => {
+    const { dm, ts } = await answered(KYLE, LINDA, "How many staff parking spots are there now?", "Four, by the entrence", "staff parking");
+    w.clicks(LINDA, dm, "Yes, anyone here");
+    const shared = () => w.db.all<{ shared: number | null }>("SELECT shared FROM answers WHERE replaced_by IS NULL")[0]!.shared;
+    edit(dm, ts, "Four, by the entrance");
+    expect(shared()).toBe(1);
+    edit(dm, ts, "Four, by the entrance, because Raj lost his");
+    expect(shared()).toBeNull();
+    await w.settle();
+    expect(dm.text).toContain("[Yes, anyone here]");
+  });
+  test.each([["yes", "no"], ["It is open", "It isn't open"], ["Closed Monday", "Closed Sunday"], ["Due in June", "Due in July"]])("4. '%s' to '%s' isn't a typo", async (from, to) => {
+    const { dm, ts } = await answered(KYLE, LINDA, "Is the office open on Family Day this year?", from, "family day");
+    w.company.setShared(LINDA, w.company.home(LINDA)!.answers[0]!.id, true);
+    edit(dm, ts, to);
+    expect(w.db.all("SELECT shared FROM answers WHERE replaced_by IS NULL")).toEqual([{ shared: null }]);
+  });
+  test("5. two messages with two people waiting can go to different people", async () => {
+    await open(PARTY);
+    await open("Does Carlos have any warnings on file?", SAM);
+    w.types(LINDA, "3500");
+    await w.settle();
+    const first = w.lastTo(LINDA);
+    w.now += 30_000;
+    w.types(LINDA, "yes one, in November");
+    await w.settle();
+    const second = w.lastTo(LINDA);
+    expect(second).not.toBe(first);
+    const to = (dm: Dm, name: string) => w.clicks(LINDA, dm, new RegExp(`\\[(\\d\\. Send to ${name})\\]`).exec(dm.text)![1]!);
+    to(first, "Kyle");
+    to(second, "Sam");
+    await w.pass(minutes(3));
+    expect(told(KYLE)).toContain("3500");
+    expect(told(KYLE)).not.toContain("November");
+    expect(told(SAM)).toContain("November");
+    expect(told(SAM)).not.toContain("3500");
+  });
+  test("6. a door code is caught as a second message, an edit, or with a few words round it", async () => {
+    const { dm } = await open("What is the alarm code for the warehouse?");
+    const ts = w.types(LINDA, "it changed last week", dm);
+    w.types(LINDA, "4821", dm);
+    w.types(LINDA, "it's 4821 now", dm);
+    await w.pass(minutes(3));
+    edit(dm, ts, "4821");
+    await w.pass(minutes(3));
+    expect(told(KYLE)).toContain("it changed last week");
+    expect(told(KYLE)).not.toContain("4821");
+    expect(w.db.dump()).not.toContain("4821");
+  });
+  test("6. an edit before it's gone, and a year or an extension is fine", async () => {
+    const { id, dm } = await open("What is the alarm code for the warehouse?");
+    const ts = w.types(LINDA, "it changed", dm);
+    edit(dm, ts, "4821");
+    await w.pass(minutes(3));
+    expect(told(KYLE)).toBe("");
+    w.types(LINDA, "Raj set it in 2024, he's on ext 4410", dm);
+    await w.pass(minutes(3));
+    expect(status(id).status).toBe("answered");
+  });
+  test("7. 'turn it off and on again' is an answer", async () => {
+    const { dm } = await open("How do we fix the projector when it freezes?");
+    w.types(LINDA, "turn it off and on again", dm);
+    await w.pass(minutes(3));
+    expect(told(KYLE)).toContain("off and on again");
+    const no = await open("Hi Linda, is the front desk open on Friday this week?", SAM);
+    w.types(LINDA, "nope", no.dm);
+    await w.pass(minutes(3));
+    expect(told(SAM)).toContain("nope");
+  });
+  test("7. 'stop' typed outside a thread offers to stop, and keeps the words", async () => {
+    const { id } = await open(PARTY);
+    w.types(LINDA, "stop messaging me");
+    await w.settle();
+    const dm = w.lastTo(LINDA);
+    expect(dm.text).toContain("[Don't ask me things]");
+    expect(dm.text).toContain("[Yes, send it]");
+    w.clicks(LINDA, dm, "Don't ask me things");
+    await w.settle();
+    expect(dm.text).toBe("OK. I haven't sent that to anyone.");
+    expect(status(id).status).toBe("declined");
+  });
+  test("8. two people with one name are never solid", async () => {
+    ask(KYLE, SAM, "What discount can we give Harbour Hardware?", "Harbour Hardware discount");
+    await w.settle();
+    change(SAM, { real_name: "Marg Doyle", title: "CEO" });
+    const dm = w.lastTo(SAM);
+    w.types(SAM, "Give them 40%", dm);
+    await w.pass(minutes(3));
+    w.clicks(SAM, dm, "Yes, anyone here");
+    change(SAM, { real_name: "Sam Whitlock", title: "Sales" });
+    const [seen] = w.company.check(BEV, asked({ question: "What discount can we give Harbour Hardware?", topic: "Harbour Hardware prices", keywords: ["harbour", "hardware"] })).saved_answers;
+    expect(seen).toMatchObject({ said_by: "Marg Doyle", verdict_if_it_matches: "shaky" });
+  });
+  test.each(["above my pay grade", "Marg handles that now", "out sick today", "I'll find out and let you know", "haven't a clue", "2 mins", "that's not something I deal with anymore"])("common non-answer: %s", async (words) => {
+    const { dm } = await open(PARTY);
+    w.types(LINDA, words, dm);
+    await w.pass(minutes(5));
+    expect(told(KYLE)).not.toContain("answered your question");
+  });
+});

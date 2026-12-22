@@ -492,7 +492,8 @@ export class Company {
     const found = this.findSaved(asker, input, now).map(({ a, close }) => {
       const savedAnswer = { at: a.created, staleAt: this.staleAt(a), unsure: a.unsure === 1, decides: deciders.has(a.person), involved: involved.has(a.person) };
       const verdict = checkAnswer({ ...base, savedAnswer });
-      return { close, rule: verdict.rule, said: { ...this.sayAnswer(a, now, asker), verdict_if_it_matches: verdict.verdict } };
+      // With two people of the same name, nobody can be sure whose word this is.
+      return { close, rule: verdict.rule, said: { ...this.sayAnswer(a, now, asker), verdict_if_it_matches: this.namesake(a) ? "shaky" as const : verdict.verdict } };
     });
     const saved = found.map((f) => f.said);
 
@@ -733,6 +734,11 @@ export class Company {
     return this.person(a.person)?.gone === 0 ? a.stale_at : 0;
   }
 
+  /** Does someone else here go by the name this was said under? */
+  private namesake(a: AnswerRow): boolean {
+    return this.db.all<{ name: string }>("SELECT name FROM people WHERE gone = 0 AND id != ?", a.person).some((p) => sameName(p.name, a.said_by));
+  }
+
   /** Quoted under the name they had when they said it, so renaming yourself to your boss changes nothing. */
   private sayAnswer(a: AnswerRow, now: number, viewer: string) {
     const who = this.person(a.person);
@@ -742,7 +748,7 @@ export class Company {
     const first = plainFirst(a.said_by);
     const notes = [
       ...(left ? [`${first} has left, so check this is still true.`] : fresh ? [] : [`${first} said this ${day}. Offer to check it's still true.`]),
-      ...(this.db.all<{ id: string; name: string }>("SELECT id, name FROM people WHERE gone = 0 AND id != ?", a.person).some((p) => sameName(p.name, a.said_by)) ? ["Someone else here has this name too. Check which of them said it before relying on it."] : []),
+      ...(this.namesake(a) ? ["Someone else here has this name too. Check which of them said it before relying on it."] : []),
       ...(a.unsure ? [`${first} didn't sound certain, or this may not be an answer at all. Read it, and don't treat it as settled.`] : []),
     ];
     return {
@@ -1033,7 +1039,7 @@ export class Company {
    * Take a reply under a question, whatever state the question is in. `boxed`
    * is for the Reply box, where they've already pressed Send on "Your answer".
    */
-  reply(personId: string, askId: string, m: { ts: string; text: string }, o: { boxed?: boolean } = {}): "ok" | "closed" | "secret" {
+  reply(personId: string, askId: string, m: { ts: string; text: string }, o: { boxed?: boolean } = {}): "ok" | "closed" | "secret" | "private" {
     if (this.status !== "active") return "closed";
     const found = this.canTake(personId, askId);
     if (typeof found === "string") {
@@ -1053,7 +1059,7 @@ export class Company {
     if ([...pending, ...(held?.parts ?? []), ...partsOf(answer)].some((p) => p.ts === m.ts)) return "ok";
 
     const part: Part = { ts: m.ts, text, at: now };
-    if (holdsSecret([...partsOf(answer), ...(held?.parts ?? []), ...pending, part]) || (pending.length === 0 && isBareSecret(ask.message, text))) {
+    if (holdsSecret([...partsOf(answer), ...(held?.parts ?? []), ...pending, part]) || isBareSecret(ask.message, text)) {
       if (!o.boxed) this.queue("note_person", askId, "secret");
       // They did reply. Don't nag them as if they hadn't.
       if (q.ask_id === askId) this.db.run("UPDATE questions SET remind_at = NULL WHERE id = ?", q.id);
@@ -1064,6 +1070,8 @@ export class Company {
     const kind = readReply(text);
     const done = ask.outcome !== null && ask.outcome !== "expired";
     if (kind !== "answer") part.unsure = true;
+    // Whatever else is on its way, this doesn't go with it unless they say so.
+    if (kind === "private") return o.boxed ? "private" : (this.hold(ask, "private", [part]), "ok");
     const short = kind === "dont_know" || kind === "not_me";
     if (short && !done && pending.length === 0) {
       this.decline(personId, askId, kind);
@@ -1075,7 +1083,7 @@ export class Company {
       if (done && pending.length === 0 && answer?.shared === null && this.canShare(answer) && isBareYesOrNo(text)) return this.hold(ask, "reuse", [part]), "ok";
       if (pending.length === 0 && kind !== "answer" && kind !== "unsure") {
         // Once they've dealt with it, there's nobody left to pass it to. Just ask if it should go.
-        const why: HeldKind = done && kind !== "private" ? "add" : kind === "thanks" ? "unclear" : kind;
+        const why: HeldKind = done ? "add" : kind === "thanks" ? "unclear" : kind;
         return this.hold(ask, why, [part]), "ok";
       }
     }
@@ -1191,15 +1199,16 @@ export class Company {
     const text = clean(m.text).slice(0, LIMITS.replyChars);
     if (!text) return;
     const kind = readReply(text);
-    if (kind === "stop") return this.queue("note_person", personId, "stop");
     const choices = this.candidates(personId);
+    if (kind === "stop" && choices.length === 0) return this.queue("note_person", personId, "stop");
     if (kind === "thanks" && !choices.some((c) => c.ask.outcome === null)) return;
     if (choices.length === 0) return this.queue("note_person", personId, "nothing_open");
 
     const last = this.db.all<Loose>("SELECT * FROM loose WHERE person = ? ORDER BY at DESC, rowid DESC LIMIT 1", personId)[0];
     const before: Part[] = last ? JSON.parse(last.parts) : [];
     if (before.some((p) => p.ts === m.ts)) return;
-    const joins = last && now - before.at(-1)!.at <= REPLY.together;
+    // Two messages in a row can be two answers. Only one question means they're about the same one.
+    const joins = last && choices.length === 1 && now - before.at(-1)!.at <= REPLY.together;
     const parts = [...(joins ? before : []), { ts: m.ts, text, at: now }];
     if (holdsSecret([...before, { ts: m.ts, text, at: now }]) || choices.some((c) => isBareSecret(c.ask.message, text))) return this.queue("note_person", personId, "secret");
     const id = joins ? last.id : `loose_${this.newId()}`;
@@ -1243,7 +1252,7 @@ export class Company {
     const typed = (JSON.parse(row.parts) as Part[]).map((p) => ({ ...p, kind: readReply(p.text) }));
     const parts: Part[] = typed.map(({ kind, ...p }) => (kind === "answer" ? p : { ...p, unsure: true }));
     const pending: Part[] = JSON.parse(ask.replies);
-    if (holdsSecret([...partsOf(this.currentAnswer(q.id, personId)), ...pending, ...parts])) {
+    if (holdsSecret([...partsOf(this.currentAnswer(q.id, personId)), ...pending, ...parts]) || parts.some((p) => isBareSecret(ask.message, p.text))) {
       done("I haven't sent that.");
       return this.queue("note_person", askId, "secret");
     }
@@ -1275,17 +1284,19 @@ export class Company {
       const held: Held | undefined = ask.held ? JSON.parse(ask.held) : undefined;
       if (has(pending)) {
         const kept = change(pending);
-        const secret = holdsSecret(kept);
+        const secret = holdsSecret(kept) || isBareSecret(ask.message, fixed);
+        const aside = !secret && readReply(fixed) === "private";
         if (secret) this.queue("note_person", ask.id, "secret");
-        this.saveReplies(ask.id, secret ? [] : kept, this.clock());
+        this.saveReplies(ask.id, secret ? [] : aside ? kept.filter((p) => p.ts !== ts) : kept, this.clock());
+        if (aside) this.hold(ask, "private", kept.filter((p) => p.ts === ts));
       }
       if (held && has(held.parts)) {
         const kept = change(held.parts);
-        if (kept.length === 0 || holdsSecret(kept)) this.dropHeld(ask, "OK. I haven't sent that.");
+        if (kept.length === 0 || holdsSecret(kept) || isBareSecret(ask.message, fixed)) this.dropHeld(ask, "OK. I haven't sent that.");
         else if (held.kind !== "leftover" && kept.every((p) => readReply(p.text) === "answer") && this.canAnswer(personId, ask.id)) {
           // Reworded into an answer, so there's nothing left to ask about.
           this.dropHeld(ask, "Got it. I'm sending your new wording.");
-          this.saveReplies(ask.id, kept, this.clock());
+          this.saveReplies(ask.id, [...(JSON.parse(this.ask(ask.id)!.replies) as Part[]), ...kept].sort((a, b) => a.at - b.at), this.clock());
         } else {
           this.db.run("UPDATE asks SET held = ? WHERE id = ?", JSON.stringify({ ...held, parts: kept }), ask.id);
           this.queue("prompt", ask.id);
@@ -1310,16 +1321,20 @@ export class Company {
       const parts = partsOf(a);
       if (!has(parts)) continue;
       const kept = change(parts);
-      const askId = this.askFor(a)?.id ?? personId;
+      const ask = this.askFor(a);
+      const askId = ask?.id ?? personId;
       const seen = a.shared === 1 ? "shared" : a.delivered ? "seen" : "unseen";
       if (kept.length === 0) {
         this.deleteAnswer(personId, a.id);
         this.queue("note_person", askId, `deleted_${seen}`);
-      } else if (holdsSecret(kept)) {
+      } else if (holdsSecret(kept) || (ask && isBareSecret(ask.message, fixed))) {
         this.queue("note_person", askId, "secret_edit");
+      } else if (ask && readReply(fixed) === "private" && this.canAnswer(personId, ask.id)) {
+        if (!ask.held?.includes(JSON.stringify(ts))) this.hold(ask, "private", kept.filter((p) => p.ts === ts));
       } else {
-        this.newVersion(a, kept, "changed");
-        this.queue("note_person", askId, `changed_${seen}`);
+        const id = this.newVersion(a, kept, fixed ? "changed" : "cut");
+        const shared = a.shared === 1 && this.answer(id)!.shared === null;
+        this.queue("note_person", askId, `${fixed ? "changed" : "cut"}_${seen === "shared" && !shared ? "still_shared" : seen}`);
       }
     }
   }
@@ -1414,13 +1429,15 @@ export class Company {
     return a.public !== null && a.unsure === 0 && !soundsPrivate(a.text);
   }
 
-  private newVersion(a: AnswerRow, parts: Part[], how: "added" | "changed"): string {
+  /** "cut" is when they deleted part of it. Nobody gets to keep that part. */
+  private newVersion(a: AnswerRow, parts: Part[], how: "added" | "changed" | "cut"): string {
     const now = this.clock();
     const text = parts.map((p) => p.text).join("\n");
     // Fixing a typo doesn't mean they've checked it's still true.
-    const created = how === "changed" && isTypo(a.text, text) ? a.created : now;
-    // They agreed to share what they saw. Something added since needs a fresh yes.
-    const shared = how === "added" && a.shared === 1 ? null : a.shared;
+    const typo = how === "changed" && isTypo(a.text, text);
+    const created = typo ? a.created : now;
+    // They agreed to share what they saw. Anything else needs a fresh yes.
+    const shared = a.shared === 1 && !typo ? null : a.shared;
     const id = `ans_${this.newId()}`;
     this.db.run(
       `INSERT INTO answers (id, question_id, question, public, topic, words, person, said_by, asker, text, parts, unsure, created, stale_at, shared)
@@ -1428,10 +1445,21 @@ export class Company {
       id, a.question_id, a.question, a.public, a.topic, a.words, a.person, a.said_by, a.asker, text, JSON.stringify(parts), parts.some((p) => p.unsure) ? 1 : 0, created, created + RULES.answerFreshDays * DAY, shared,
     );
     this.db.run("UPDATE answers SET replaced_by = ? WHERE id = ?", id, a.id);
+    if (how !== "added") this.takeBack(a, `${firstName(this.name(a.person))} changed this answer. The new one is further down.`);
+    if (how === "cut") this.db.run("DELETE FROM answers WHERE question_id = ? AND person = ? AND id != ?", a.question_id, a.person, id);
     this.queue("answer", id, how);
     this.log(a.person, how === "added" ? "added to an answer" : "edited", id);
     this.queueHome(a.person);
     return id;
+  }
+
+  /** Take every copy of this answer out of the asker's messages, including any still on its way. */
+  private takeBack(a: AnswerRow, instead: string): void {
+    for (const v of this.db.all<AnswerRow>("SELECT * FROM answers WHERE question_id = ? AND person = ?", a.question_id, a.person)) {
+      this.db.run("DELETE FROM outbox WHERE kind = 'answer' AND ref = ? AND started IS NULL", v.id);
+      if (this.mayBeAsked(v.asker)) this.swap(v.asker, v.asker_channel, v.asker_ts, instead);
+      this.db.run("UPDATE answers SET asker_channel = NULL, asker_ts = NULL WHERE id = ?", v.id);
+    }
   }
 
   /** The buttons under "Can I reuse it?" */
@@ -1462,14 +1490,15 @@ export class Company {
   }
 
   /** A changed answer replaces the old one, and the asker's told. The old one stays as history until it's deleted. */
-  editAnswer(personId: string, answerId: string, text: string): "ok" | "secret" | "gone" {
+  editAnswer(personId: string, answerId: string, text: string): "ok" | "secret" | "private" | "gone" {
     const a = this.answer(answerId);
     if (!a || a.person !== personId || a.replaced_by) return "gone";
     const fixed = clean(text).slice(0, LIMITS.replyChars);
     if (!fixed) return "gone";
-    if (findSecret(fixed)) return "secret";
+    if (findSecret(fixed) || isBareSecret(this.askFor(a)?.message ?? "", fixed)) return "secret";
     if (fixed === a.text) return "ok";
     const kind = readReply(fixed);
+    if (kind === "private") return "private";
     this.db.tx(() => this.newVersion(a, [{ ts: `edit-${this.newId()}`, text: fixed, at: this.clock(), ...(kind === "answer" ? {} : { unsure: true }) }], "changed"));
     return "ok";
   }
@@ -1479,9 +1508,7 @@ export class Company {
     const a = this.answer(answerId);
     if (!a || a.person !== personId) return false;
     const first = firstName(this.name(personId));
-    for (const v of this.db.all<AnswerRow>("SELECT * FROM answers WHERE question_id = ? AND person = ?", a.question_id, personId)) {
-      if (this.mayBeAsked(v.asker)) this.swap(v.asker, v.asker_channel, v.asker_ts, `${first} deleted this answer.`);
-    }
+    this.takeBack(a, `${first} deleted this answer.`);
     const ask = this.askFor(a);
     this.db.run("DELETE FROM answers WHERE question_id = ? AND person = ?", a.question_id, personId);
     if (ask) this.queue("close_question", ask.id);
@@ -1496,6 +1523,11 @@ export class Company {
     if (!p) return;
     for (const ask of this.db.all<AskRow>("SELECT * FROM asks WHERE person = ? AND held IS NOT NULL", personId)) {
       if ((JSON.parse(ask.held!) as Held).kind === "stop") this.dropHeld(ask, "OK. I haven't sent that.");
+    }
+    for (const row of this.db.all<Loose>("SELECT * FROM loose WHERE person = ?", personId)) {
+      if (!soundsLikeStop(JSON.parse(row.parts))) continue;
+      this.db.run("DELETE FROM loose WHERE id = ?", row.id);
+      this.swap(personId, row.channel, row.prompt_ts, "OK. I haven't sent that to anyone.");
     }
     this.queue("note_person", personId, p.opted_out ? "stopped" : "paused");
   }
@@ -1512,6 +1544,7 @@ export class Company {
     this.log(personId, out ? "opted out" : "opted in", "");
     if (out) {
       this.dropUnsent(personId);
+      for (const row of this.db.all<Loose>("SELECT * FROM loose WHERE person = ?", personId)) this.swap(personId, row.channel, row.prompt_ts, "OK. I haven't sent that to anyone.");
       this.db.run("DELETE FROM loose WHERE person = ?", personId);
       for (const q of this.openQuestions("person", personId)) {
         const ask = this.ask(q.ask_id)!;
@@ -1609,7 +1642,11 @@ export class Company {
     if (holdsSecret([...partsOf(before), ...replies])) return this.queue("note_person", ask.id, "secret");
 
     if (before) {
-      this.newVersion(before, [...partsOf(before), ...replies], "added");
+      // An edit we checked with them first takes the place of what it changed.
+      const old = partsOf(before);
+      const edited = replies.filter((r) => old.some((p) => p.ts === r.ts));
+      const parts = [...old.map((p) => edited.find((r) => r.ts === p.ts) ?? p), ...replies.filter((r) => !edited.includes(r))];
+      if (parts.map((p) => p.text).join("\n") !== before.text) this.newVersion(before, parts, edited.length > 0 ? "changed" : "added");
     } else {
       const id = `ans_${this.newId()}`;
       const at = replies.at(-1)!.at;
@@ -1641,7 +1678,7 @@ export class Company {
         this.close(q, "answered", "covered");
       }
       this.db.run("UPDATE questions SET ask_id = ? WHERE id = ?", ask.id, q.id);
-    } else if (ask.held) this.dropHeld(ask, "Got it. I'm going with what you typed after this.");
+    } else if (ask.held && (JSON.parse(ask.held) as Held).kind !== "private") this.dropHeld(ask, "Got it. I'm going with what you typed after this.");
     this.db.run("UPDATE questions SET state = 'answered', changed = ?, remind_at = NULL, expire_at = NULL WHERE id = ?", now, q.id);
     this.db.run("UPDATE asks SET outcome = 'answered' WHERE id = ?", ask.id);
     this.db.run("DELETE FROM outbox WHERE ref = ? AND kind IN ('reminder', 'back_reply') AND started IS NULL", ask.id);
@@ -1787,6 +1824,9 @@ export class Company {
       this.db.run("UPDATE answers SET delivered = ?, asker_channel = ?, asker_ts = ? WHERE id = ?", result.ok ? 1 : 0, result.ok ? (result.channel ?? null) : null, result.ok ? (result.ts ?? null) : null, item.ref);
       // Only now is it true to say they've got it, and to ask about reusing it.
       const a = this.answer(item.ref);
+      // They changed or deleted it while this copy was on its way.
+      const now = a && this.currentAnswer(a.question_id, a.person);
+      if (result.ok && (!a || !now?.text.startsWith(a.text))) this.swap(a?.asker ?? item.ref, result.channel ?? null, result.ts ?? null, "This answer was changed or deleted.");
       const ask = a && this.askFor(a);
       if (ask) this.queue("close_question", ask.id);
     }
@@ -1876,21 +1916,31 @@ function pointsAtFile(text: string): boolean {
   return countWords(text) <= 8 && /\b(?:attach\w*|screenshot|screen grab|photo|picture|pic|image|file|pdf|this|here|voice)\b/i.test(text);
 }
 
-/** Same figures and nearly the same letters. */
+const NEVER_A_TYPO = /\d|n't$|^(?:not|never|none|(?:sun|mon|tues|wednes|thurs|fri|satur)day|january|february|march|april|may|june|july|august|september|october|november|december)$/;
+
+/** The same words, with a letter or two put right. "Yes" to "no" isn't one, and nor is "is" to "isn't". */
 function isTypo(a: string, b: string): boolean {
-  if ((a.match(/\d+/g) ?? []).join() !== (b.match(/\d+/g) ?? []).join() || Math.abs(a.length - b.length) > 3) return false;
-  const [x, y] = [[...a], [...b]];
-  let row = y.map((_, j) => j + 1);
-  let before = 0;
-  row.unshift(0);
+  const split = (s: string) => s.toLowerCase().replace(/’/g, "'").split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}$£€]+|[^\p{L}\p{N}%]+$/gu, "")).filter(Boolean);
+  const [x, y] = [split(a), split(b)];
+  return x.length === y.length && x.every((from, i) => {
+    const to = y[i]!;
+    if (from === to) return true;
+    if (Math.min(from.length, to.length) < 4 || from[0] !== to[0] || NEVER_A_TYPO.test(from) || NEVER_A_TYPO.test(to)) return false;
+    return distance(from, to) <= (from.length >= 7 ? 2 : 1);
+  });
+}
+
+function distance(x: string, y: string): number {
+  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
   for (let i = 1; i <= x.length; i++) {
     const next = [i];
     for (let j = 1; j <= y.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
     row = next;
-    before = row[y.length]!;
   }
-  return before <= 3;
+  return row[y.length]!;
 }
+
+const soundsLikeStop = (parts: Part[]): boolean => parts.some((p) => readReply(p.text) === "stop");
 
 /** Looks across all of someone's messages together, so a secret can't be split up. */
 function holdsSecret(replies: Part[]): boolean {

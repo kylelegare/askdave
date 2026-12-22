@@ -1,3 +1,4 @@
+import { readReply } from "../core/replies.ts";
 import { HOURS, LIMITS, PRODUCT } from "../core/config.ts";
 import { clock, sayDay } from "../core/hours.ts";
 import { sourceTime, type Source } from "../core/rules.ts";
@@ -259,8 +260,10 @@ function loose(company: Company, id: string): SlackCall | undefined {
   const text = one
     ? `${one.ask.outcome === "answered" ? `Add this to your answer to ${who(one)}` : `Send this to ${who(one)}`}, about “${about(one)}”?`
     : "Which question is this for? I haven't sent it to anyone.";
+  const stop = readReply(typed(JSON.parse(row.parts))) === "stop";
   const blocks = [
     quote(typed(JSON.parse(row.parts))),
+    ...(stop ? [say("Want me to stop? I'm a bot that passes on questions from your coworkers."), actions(button("Pause for a week", "me_pause", "x"), button("Don't ask me things", "me_opt_out", "x")), say("Or was it an answer?")] : []),
     say(text),
     ...(one ? [] : choices.map((c, i) => say(`${i + 1}. ${who(c)}: ${about(c)}`))),
     actions(
@@ -289,9 +292,10 @@ function askedBack(company: Company, ask: AskRow): SlackCall | undefined {
 // ----------------------------------------------------------- to the asker
 
 function deliverAnswer(company: Company, a: AnswerRow, how: string): SlackCall {
-  const did = how === "added" ? "added to their answer" : how === "changed" ? "changed their answer" : "answered your question";
+  const did = how === "added" ? "added to their answer" : how !== "new" ? "changed their answer" : "answered your question";
   const text = `${firstName(company.name(a.person))} ${did} about ${a.topic}:`;
-  const before = how === "new" ? undefined : company.versionBefore(a.id);
+  // Never the words they took out. Only an addition says what was there, because it still is.
+  const before = how === "added" ? company.versionBefore(a.id) : undefined;
   return post(a.asker, text, [say(text), small(a.question), quote(a.text), ...(before ? [small(`Before, it said: ${trimTo(before.text, 500)}`)] : [])]);
 }
 
@@ -338,8 +342,12 @@ function notePerson(company: Company, ref: string, what: string): SlackCall | un
     text_only: "I can only pass on text. Could you type it?",
     file_left_out: `I can only pass on text, so I'm sending ${asker} your words without the file.`,
     changed_unseen: `Changed. ${asker} will only see the new version.`,
-    changed_seen: `Changed. ${asker} had already seen the first version, so I've sent the new one too.`,
-    changed_shared: `Changed. ${asker} had already seen the first version, and others here may have too. I've sent ${asker} the new one.`,
+    changed_seen: `Changed. ${asker} may have read the old version, so I've taken it out of their messages from me and sent the new one.`,
+    changed_shared: `Changed, and private again until you say it can be shared. I've sent ${asker} the new version. They may have read the old one, and so may others here.`,
+    changed_still_shared: `Fixed. ${asker} has the new version, and anyone here can still see it.`,
+    cut_unseen: `Deleted that part. ${asker} hadn't seen it yet.`,
+    cut_seen: `Deleted that part, and taken it out of ${asker}'s messages from me. They may have already read it.`,
+    cut_shared: `Deleted that part, and made the rest private until you say it can be shared. ${asker} may have already read it, and so may others here.`,
     deleted_unseen: `Deleted. ${asker} hadn't seen it yet.`,
     deleted_seen: `Deleted, and taken out of ${asker}'s messages from me. They may have already read it.`,
     deleted_shared: `Deleted, and taken out of ${asker}'s messages from me. ${asker} may have already read it, and so may others here.`,
@@ -434,7 +442,7 @@ export function otherModal(askId: string, problem?: string): Block {
 export function editModal(answer: AnswerRow): Block {
   return modal("edit", answer.id, "Change your answer", "Save", [
     say(answer.question),
-    { type: "input", block_id: "answer", label: label("Answer"), hint: label("The person who asked gets the new version."), element: { type: "plain_text_input", action_id: "v", multiline: true, max_length: LIMITS.replyChars, initial_value: answer.text } },
+    { type: "input", block_id: "answer", label: label("Answer"), hint: label("The person who asked gets the new version. If you'd shared it, it's private until you share it again."), element: { type: "plain_text_input", action_id: "v", multiline: true, max_length: LIMITS.replyChars, initial_value: answer.text } },
   ]);
 }
 

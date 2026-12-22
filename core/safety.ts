@@ -79,7 +79,15 @@ const EVERYDAY_CODE = /\b(?:cost|gl|ledger|department|dept|project|area|zip|post
 
 /** A question about a password or door code, answered with just the code. */
 export function isBareSecret(question: string, reply: string): boolean {
-  return new RegExp(`\\b${SECRET_NOUN}\\b`, "i").test(bare(question)) && /^\S*\d\S*$/.test(bare(reply).trim());
+  if (!new RegExp(`\\b${SECRET_NOUN}\\b`, "i").test(bare(question))) return false;
+  const words = bare(reply).trim().split(/\s+/);
+  if (words.length === 1) return /\d/.test(words[0]!);
+  // "It's 4821 now", but not "changed in 2024" or "ask Raj, ext 4821".
+  return words.length <= 8 && words.some((w, i) => {
+    const code = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}#*!]+$/gu, "");
+    if (/^(?:ext|extension|x|room|floor|unit)\.?:?$/i.test(words[i - 1] ?? "") || /^(?:19|20)\d\d$/.test(code)) return false;
+    return /^\d{4,8}[#*]?$/.test(code) || (code.length >= 6 && /\d/.test(code) && /\p{L}/u.test(code));
+  });
 }
 
 /** Looked at with everything invisible taken out, whatever the text will be shown with. */
@@ -100,7 +108,7 @@ const NO_IDEA = new Set([
   "i don't know", "i dont know", "don't know", "dont know", "dunno", "i dunno", "idk", "no idea", "i have no idea",
   "no clue", "i have no clue", "not sure", "i'm not sure", "im not sure", "no idea sorry", "sorry no idea",
   "sorry i don't know", "sorry i dont know", "i really don't know", "i really have no idea",
-  "keine ahnung", "no sé", "no se", "je ne sais pas", "aucune idée", "não sei", "non lo so", "weet ik niet", "i don't know sorry", "beats me", "couldn't tell you", "can't help sorry",
+  "keine ahnung", "no sé", "no se", "je ne sais pas", "aucune idée", "não sei", "non lo so", "weet ik niet", "i don't know sorry", "beats me", "haven't a clue", "i haven't a clue", "above my pay grade", "that's above my pay grade", "couldn't tell you", "can't help sorry",
 ]);
 
 const NOT_ME = new Set(["not me", "not me sorry", "sorry not me", "wrong person", "wasn't me", "wasnt me", "not my area", "not my department", "not my thing", "ask someone else"]);

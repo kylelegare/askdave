@@ -2,7 +2,7 @@
 
 21 December 2026. A separate Claude session with no part in writing the code attacked it, working down section 18 of the spec. It found 19 problems, 3 of them serious.
 
-22 December 2026. Three more reviewers attacked the fixes. Seven of the 19 held. Twelve held only partly. The gaps they found have been changed again, and **those second fixes haven't been checked by anyone but the builder**. Before a real company uses this, someone else should look at it, as the spec says.
+22 December 2026. Three more reviewers attacked the fixes. Seven of the 19 held. Twelve held only partly. The gaps they found have been changed again, and one of the reviewers attacked those changes too. That found eight more problems, which have been changed again but **not yet checked by anyone but the builder**. Before a real company uses this, someone else should look at it, as the spec says.
 
 ## What it found
 
@@ -56,13 +56,27 @@ All changed, each with a test.
 - A slow refresh of the people list could give access back to someone just removed.
 - A cancel or "stop asking me" could throw away a reply without telling anyone.
 
+## What the third round found
+
+All changed, each with a test.
+
+- **Serious.** Deleting one message out of several sent the deleted words to the asker again.
+- **Serious.** "Don't tell Kyle, but…" went to Kyle if it followed an answer within two minutes.
+- Some ways of asking for privacy weren't recognised.
+- A shared answer stayed public after being edited to say more.
+- Two messages typed outside a thread could only go to one person, together.
+- A door code got through as a second message or an edit.
+- "Turn it off and on again" was read as "stop messaging me".
+- Someone could rename themselves to the boss, answer, and still be quoted as certain.
+
 ## Known limits
 
 - Spotting secrets is pattern matching. "It's hunter2" on its own looks like any other word and gets through, unless the question asked for a password. "The code is 4410" gets held back, because it could be a door.
 - Spotting replies that aren't answers is pattern matching too. The AI is told that a reply may not be an answer.
 - "Not me" only changes what the same asker is offered. Doing more would show others what was asked.
-- Names in Slack are self-chosen. Someone can still rename themselves before answering.
+- Names in Slack are self-chosen. Someone can still rename themselves before answering. If the name matches someone else's, the answer is never solid.
 - An away status with no end date isn't treated as away.
 - Anything typed to the bot while it's switched off is lost.
+- An edited answer's old wording stays in the database until the answer is deleted or expires.
 - Deleting an answer takes it out of the asker's Slack message, but not out of chats where an AI has already read it.
 - Whoever holds the operator key can delete everything, though not read answers. Whoever runs the Cloudflare account can read the database.

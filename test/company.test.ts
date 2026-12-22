@@ -294,6 +294,9 @@ describe("the person's own controls", () => {
     const { id, answer } = await answered(true);
     expect(w.company.editAnswer(SAM, answer, "9")).toBe("gone");
     expect(w.company.editAnswer(LINDA, answer, "4, and spot 2 is Marg's")).toBe("ok");
+    // Sam was shown words she'd agreed to share. These are new ones.
+    expect(w.company.check(SAM, request(q(5))).saved_answers).toEqual([]);
+    expect(w.company.setShared(LINDA, w.company.home(LINDA)!.answers[0]!.id, true)).toBe(true);
     const seen = w.company.check(SAM, request(q(5))).saved_answers;
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ exact_words: "4, and spot 2 is Marg's" });

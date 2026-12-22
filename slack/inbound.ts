@@ -215,6 +215,7 @@ function handleSubmit(company: Company, user: string, view: NonNullable<Interact
   const error = (block: string, text: string): InteractionResult => ({ respond: { response_action: "errors", errors: { [block]: text } } });
   const closed = "This question's already been dealt with, or called off.";
   const secret = "That looks like a password, key, code or card number, so I can't pass it on or save it. Tell them in person instead.";
+  const aside = "I'd pass this on word for word, to them and their AI app, and it sounds like you might not want that. Change it here";
   switch (view.callback_id) {
     case "reply": {
       const text = field("answer")?.value?.trim() ?? "";
@@ -223,7 +224,7 @@ function handleSubmit(company: Company, user: string, view: NonNullable<Interact
         return company.decline(user, id, "dont_know") ? {} : error("answer", closed);
       }
       const result = company.reply(user, id, { ts: `modal-${company.newId()}`, text }, { boxed: true });
-      return result === "ok" ? {} : error("answer", result === "secret" ? secret : closed);
+      return result === "ok" ? {} : error("answer", result === "secret" ? secret : result === "private" ? `${aside}, or type it under the question and I'll check before sending it.` : closed);
     }
     case "back": {
       const result = company.answerBack(user, id, field("answer")?.value ?? "");
@@ -243,7 +244,7 @@ function handleSubmit(company: Company, user: string, view: NonNullable<Interact
     }
     case "edit": {
       const result = company.editAnswer(user, id, field("answer")?.value ?? "");
-      return result === "ok" ? {} : error("answer", result === "secret" ? secret : "That answer isn't there any more.");
+      return result === "ok" ? {} : error("answer", result === "secret" ? secret : result === "private" ? `${aside}.` : "That answer isn't there any more.");
     }
     default:
       return {};
